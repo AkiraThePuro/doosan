@@ -6,6 +6,7 @@
 
 import { APP_CONTENT } from '../config/content.js';
 import { TOOL_CATEGORIES } from '../config/defaultTools.js';
+import { getTurretWear } from '../services/toolWearService.js';
 import { escapeHtml, normalizeText } from '../utils/helpers.js';
 import { iconSvg } from './icons.js';
 
@@ -96,6 +97,9 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
   const otherTurrets = state.turrets.filter((t) => t.id !== turret.id);
   const categories = ['Todas', ...TOOL_CATEGORIES];
   const currentStatus = turret.toolId ? turret.status || 'ok' : 'ok';
+  const currentTool = turret.toolId ? toolsById.get(turret.toolId) : null;
+  const wear = currentTool ? getTurretWear(turret, currentTool) : null;
+  const isLeader = Boolean(state.leader);
 
   modalRoot.innerHTML = `
     <div class="modal-backdrop" data-action="backdrop">
@@ -198,6 +202,57 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
                 : ''
             }
           </form>
+
+          ${
+            wear
+              ? `<div class="panel-card panel-card--compact">
+                  <div class="panel-card__title panel-card__title--sm">
+                    <span>Contagem de Desgaste Realista</span>
+                    <span class="badge ${wear.isExpired ? 'badge--danger' : wear.isNearLimit ? 'badge--warn' : 'badge--ok'}">
+                      ${wear.usedCycles}/${wear.maxCycles} ciclos (${wear.pctRemaining}% restante)
+                    </span>
+                  </div>
+                  <div class="wear-bar" style="height:8px; margin-bottom:10px;">
+                    <div class="wear-bar__fill ${wear.isExpired ? 'wear-bar__fill--danger' : wear.isNearLimit ? 'wear-bar__fill--warn' : ''}" style="width:${wear.pctUsed}%"></div>
+                  </div>
+                  ${
+                    wear.isExpired
+                      ? `<div class="wear-alert-banner" style="margin-bottom:10px;">
+                          <div class="wear-alert-banner__title">⚠ Vida útil atingida — Recomenda-se trocar a ferramenta!</div>
+                          ${
+                            wear.alertIgnored
+                              ? `<span class="form-hint" style="margin:0;">Aviso ignorado por ${escapeHtml(wear.alertIgnoredBy || 'Operador')}.</span>`
+                              : `<button type="button" class="btn btn--secondary btn--sm" data-action="ignore-this-wear">Ignorar Aviso</button>`
+                          }
+                        </div>`
+                      : ''
+                  }
+                  <div class="swap-row" style="margin-bottom:10px;">
+                    <button type="button" class="btn btn--secondary btn--sm btn--flex" data-add-cycles="1">+1 Ciclo</button>
+                    <button type="button" class="btn btn--secondary btn--sm btn--flex" data-add-cycles="10">+10 Ciclos</button>
+                    <button type="button" class="btn btn--secondary btn--sm btn--flex" data-add-cycles="50">+50 Ciclos</button>
+                  </div>
+                  ${
+                    isLeader
+                      ? `<div class="form-row">
+                          <div class="form-group" style="margin-bottom:8px;">
+                            <label class="form-label" for="wear-used-input">Usados (Líder)</label>
+                            <input type="number" id="wear-used-input" min="0" max="99999" value="${wear.usedCycles}" />
+                          </div>
+                          <div class="form-group" style="margin-bottom:8px;">
+                            <label class="form-label" for="wear-max-input">Limite Real (Líder)</label>
+                            <input type="number" id="wear-max-input" min="1" max="99999" value="${wear.maxCycles}" />
+                          </div>
+                        </div>
+                        <div class="swap-row">
+                          <button type="button" class="btn btn--leader btn--sm btn--flex" data-action="save-leader-wear">Aplicar Limite</button>
+                          <button type="button" class="btn btn--secondary btn--sm btn--flex" data-action="reset-leader-wear">Zerar (Nova)</button>
+                        </div>`
+                      : `<p class="form-hint" style="margin:0;">🔒 Somente o Modo Liderança (Douglas / Henrique) pode alterar o limite ou zerar o desgaste.</p>`
+                  }
+                </div>`
+              : ''
+          }
 
           ${
             features.enableTurretSwap
@@ -347,5 +402,54 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
     setTimeout(() => {
       handlers.onDeleteTurret(turret.id);
     }, 200);
+  });
+
+  modalRoot.querySelectorAll('[data-add-cycles]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (busy) return;
+      setBusyState(true);
+      try {
+        const ok = await handlers.onIncrementTurretWear(turret.id, Number(btn.dataset.addCycles));
+        if (ok) close();
+      } finally {
+        if (modalRoot.innerHTML) setBusyState(false);
+      }
+    });
+  });
+
+  modalRoot.querySelector('[data-action="ignore-this-wear"]')?.addEventListener('click', async () => {
+    if (busy) return;
+    setBusyState(true);
+    try {
+      await handlers.onIgnoreWearAlert([turret.id]);
+      close();
+    } finally {
+      if (modalRoot.innerHTML) setBusyState(false);
+    }
+  });
+
+  modalRoot.querySelector('[data-action="save-leader-wear"]')?.addEventListener('click', async () => {
+    if (busy) return;
+    const used = Number(modalRoot.querySelector('#wear-used-input')?.value);
+    const max = Number(modalRoot.querySelector('#wear-max-input')?.value);
+    setBusyState(true);
+    try {
+      const ok = await handlers.onLeaderUpdateWear(turret.id, { usedCycles: used, maxCycles: max });
+      if (ok) close();
+    } finally {
+      if (modalRoot.innerHTML) setBusyState(false);
+    }
+  });
+
+  modalRoot.querySelector('[data-action="reset-leader-wear"]')?.addEventListener('click', async () => {
+    if (busy) return;
+    const max = Number(modalRoot.querySelector('#wear-max-input')?.value) || wear?.maxCycles || 250;
+    setBusyState(true);
+    try {
+      const ok = await handlers.onLeaderUpdateWear(turret.id, { usedCycles: 0, maxCycles: max, reset: true });
+      if (ok) close();
+    } finally {
+      if (modalRoot.innerHTML) setBusyState(false);
+    }
   });
 }

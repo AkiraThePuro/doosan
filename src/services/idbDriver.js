@@ -7,8 +7,8 @@
 import { logger } from './loggerService.js';
 
 const DB_NAME = 'doosan_tool_manager_db';
-const DB_VERSION = 3;
-const STORES = ['turrets', 'tools', 'history', 'presets', 'audit'];
+const DB_VERSION = 4;
+const STORES = ['turrets', 'tools', 'history', 'presets', 'audit', 'operators'];
 const FALLBACK_KEY = 'doosan_fallback_db_v1';
 
 let dbInstance = null;
@@ -18,9 +18,11 @@ let fallbackMode = false;
 function readFallback() {
   try {
     const raw = localStorage.getItem(FALLBACK_KEY);
-    return raw ? JSON.parse(raw) : { turrets: [], tools: [], history: [], presets: [], audit: [] };
+    return raw
+      ? JSON.parse(raw)
+      : { turrets: [], tools: [], history: [], presets: [], audit: [], operators: [] };
   } catch {
-    return { turrets: [], tools: [], history: [], presets: [], audit: [] };
+    return { turrets: [], tools: [], history: [], presets: [], audit: [], operators: [] };
   }
 }
 
@@ -46,7 +48,8 @@ function openDatabase() {
       const db = event.target.result;
       STORES.forEach((name) => {
         if (!db.objectStoreNames.contains(name)) {
-          db.createObjectStore(name, { keyPath: 'id' });
+          const keyPath = name === 'operators' ? 'matricula' : 'id';
+          db.createObjectStore(name, { keyPath });
         }
       });
     };
@@ -120,9 +123,10 @@ export const idbDriver = {
   async putMany(storeName, items) {
     const db = await ensureDb();
     if (!db) {
+      const keyName = storeName === 'operators' ? 'matricula' : 'id';
       const data = readFallback();
-      const map = new Map((data[storeName] || []).map((item) => [item.id, item]));
-      items.forEach((item) => map.set(item.id, item));
+      const map = new Map((data[storeName] || []).map((item) => [item[keyName], item]));
+      items.forEach((item) => map.set(item[keyName], item));
       data[storeName] = Array.from(map.values());
       writeFallback(data);
       return;
@@ -209,7 +213,7 @@ export const idbDriver = {
   },
 
   // [CUIDADO]: Transação multi-store ATÔMICA — ou grava tudo, ou faz rollback completo
-  async replaceAllAtomic({ turrets, tools, history, presets = [], audit = [] }) {
+  async replaceAllAtomic({ turrets, tools, history, presets = [], audit = [], operators = [] }) {
     const db = await ensureDb();
     if (!db) {
       writeFallback({
@@ -217,14 +221,15 @@ export const idbDriver = {
         tools: [...tools],
         history: [...history],
         presets: [...presets],
-        audit: [...audit]
+        audit: [...audit],
+        operators: [...operators]
       });
       return;
     }
 
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORES, 'readwrite');
-      const map = { turrets, tools, history, presets, audit };
+      const map = { turrets, tools, history, presets, audit, operators };
 
       STORES.forEach((storeName) => {
         const store = tx.objectStore(storeName);

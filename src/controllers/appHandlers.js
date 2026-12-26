@@ -5,7 +5,7 @@
 // ============================================================================
 
 import { storageService } from '../services/storageService.js';
-import { leadershipService } from '../services/leadershipService.js';
+import { operatorService } from '../services/operatorService.js';
 import { showToast } from '../utils/helpers.js';
 import { createTurretHandlers } from './turretHandlers.js';
 import { createOwnerHandlers } from './ownerHandlers.js';
@@ -26,7 +26,7 @@ export function createAppHandlers({ state, modalRootEl, renderAll, refreshStorag
     try {
       await storageService.addAuditEntry({
         ...entry,
-        actor: entry.actor || leadershipService.getActorName()
+        actor: entry.actor || operatorService.getActiveActorLabel()
       });
       state.auditLog = await storageService.getAuditLog();
     } catch {

@@ -1,7 +1,7 @@
 // ============================================================================
-// COMPONENTE DE CABEÇALHO CORPORATIVO (PERTO S.A. + DOOSAN + MODO LIDERANÇA)
-// [LÓGICA]: Exibe a identidade PNG da Perto S.A., contagem dinâmica de torres,
-// botão de acesso/status do Modo Liderança e alternador de tema.
+// COMPONENTE DE CABEÇALHO CORPORATIVO (PERTO S.A. + DOOSAN + VIRADA + LIDERANÇA)
+// [LÓGICA]: Exibe marca Perto S.A., perfil do operador logado, botão Modo
+// Virada (1h laranja), botão Modo Liderança e alternador de tema.
 // ============================================================================
 
 import { APP_CONTENT } from '../config/content.js';
@@ -14,6 +14,9 @@ export function renderHeader(container, state, handlers) {
   const totalCount = state.turrets.length;
   const isDark = state.preferences.themeMode === 'dark';
   const leader = state.leader;
+  const op = state.operator;
+  const opProfile = op ? (state.operators || []).find((o) => o.matricula === op.matricula) : null;
+  const viradaActive = Boolean(state.virada?.active);
 
   const minId = state.turrets[0]?.id ?? 1;
   const maxId = state.turrets[state.turrets.length - 1]?.id ?? 0;
@@ -35,18 +38,41 @@ export function renderHeader(container, state, handlers) {
           <h1 class="brand__name">${escapeHtml(APP_CONTENT.appName)}</h1>
           <span class="brand__badge">${escapeHtml(dynamicBadge)}</span>
         </div>
-        <p class="brand__sub">${occupiedCount}/${totalCount} torres montadas</p>
+        <p class="brand__sub">${occupiedCount}/${totalCount} montadas${op ? ` • Mat. ${escapeHtml(op.matricula)}` : ''}</p>
       </div>
     </div>
 
     <div class="header-actions">
-      <div class="header-perto-pill header-perto-pill--desktop" title="${escapeHtml(APP_CONTENT.companyName)} — ${escapeHtml(APP_CONTENT.companyTagline)}">
+      <div class="header-perto-pill header-perto-pill--desktop" title="${escapeHtml(APP_CONTENT.companyName)}">
         <img
           src="${wordmarkSrc}"
           alt="${escapeHtml(APP_CONTENT.companyName)}"
           class="header-company-logo"
         />
       </div>
+
+      ${
+        op
+          ? `<button type="button" class="btn btn--secondary btn--sm" data-action="open-profile" title="Meu Perfil (Matrícula ${escapeHtml(op.matricula)})">
+              ${
+                opProfile?.photoDataUrl
+                  ? `<img src="${opProfile.photoDataUrl}" alt="Perfil" class="op-avatar-img op-avatar-img--sm" />`
+                  : iconSvg('user')
+              }
+              <span class="header-perto-pill--desktop">${escapeHtml((opProfile?.name || op.name || op.matricula).split(' ')[0])}</span>
+            </button>`
+          : ''
+      }
+
+      <button
+        type="button"
+        class="btn ${viradaActive ? 'btn--virada' : 'btn--secondary'} btn--sm"
+        data-action="toggle-virada"
+        title="${viradaActive ? 'Encerrar Modo Virada' : 'Ativar Modo Virada (1 hora)'}"
+      >
+        ${iconSvg('repeat')}
+        <span>${viradaActive ? 'Em Virada' : 'Virada'}</span>
+      </button>
 
       ${
         leader
@@ -56,7 +82,7 @@ export function renderHeader(container, state, handlers) {
             </button>`
           : `<button type="button" class="btn btn--secondary btn--sm" data-action="open-leader-login" title="Entrar no Modo Liderança">
               ${iconSvg('shield')}
-              <span>Liderança</span>
+              <span class="header-perto-pill--desktop">Liderança</span>
             </button>`
       }
 
@@ -71,6 +97,18 @@ export function renderHeader(container, state, handlers) {
       </button>
     </div>
   `;
+
+  container.querySelector('[data-action="open-profile"]')?.addEventListener('click', () => {
+    handlers.onOpenProfile();
+  });
+
+  container.querySelector('[data-action="toggle-virada"]')?.addEventListener('click', () => {
+    if (viradaActive) {
+      handlers.onStopVirada();
+    } else {
+      handlers.onOpenVirada();
+    }
+  });
 
   container.querySelector('[data-action="open-leader-login"]')?.addEventListener('click', () => {
     handlers.onOpenLeaderLogin();

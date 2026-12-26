@@ -1,7 +1,7 @@
 // ============================================================================
-// PONTO DE ENTRADA PRINCIPAL — PERTO S.A. / DOOSAN CNC
-// [LÓGICA]: Executa a Intro animada da Perto S.A., inicializa IndexedDB v3
-// (Torres, Catálogo, Presets, Histórico e Auditoria da Liderança) e telas.
+// PONTO DE ENTRADA PRINCIPAL — PERTO S.A. / DOOSAN CNC v2.1
+// [LÓGICA]: Intro Perto S.A. (aguarda toque) → Portão obrigatório de Matrícula
+// → Desgaste realista por ferramenta → Modo Virada (1h laranja) → Liderança.
 // ============================================================================
 
 import './config/theme.css';
@@ -12,16 +12,21 @@ import './styles/forms-panels.css';
 import './styles/owner-panel.css';
 import './styles/animations.css';
 import './styles/leadership.css';
+import './styles/virada.css';
 
 import { APP_CONTENT } from './config/content.js';
 import { storageService } from './services/storageService.js';
 import { pwaService } from './services/pwaService.js';
 import { leadershipService } from './services/leadershipService.js';
+import { operatorService } from './services/operatorService.js';
+import { viradaService } from './services/viradaService.js';
 import { logger } from './services/loggerService.js';
 import { applyThemePreferences } from './services/themeService.js';
 import { escapeHtml } from './utils/helpers.js';
 import { createAppHandlers } from './controllers/appHandlers.js';
 import { playIntroSplash } from './components/introSplash.js';
+import { renderOperatorGate } from './components/operatorGate.js';
+import { openConfirmModal } from './components/confirmModal.js';
 import { renderHeader } from './components/header.js';
 import { renderBottomNav } from './components/bottomNav.js';
 import { renderTurretGrid } from './components/turretGrid.js';
@@ -32,6 +37,7 @@ import { renderLeadershipView } from './components/leadershipView.js';
 import { renderOwnerPanel } from './components/ownerPanel.js';
 
 const headerEl = document.getElementById('app-header');
+const viradaBannerEl = document.getElementById('virada-banner');
 const bannerEl = document.getElementById('status-banner');
 const mainEl = document.getElementById('app-main');
 const navEl = document.getElementById('app-nav');
@@ -39,10 +45,13 @@ const modalRootEl = document.getElementById('modal-root');
 
 const state = {
   activeTab: 'turrets',
+  operator: operatorService.getSession(),
   leader: leadershipService.getSession(),
+  virada: viradaService.getState(),
   turrets: [],
   tools: [],
   presets: [],
+  operators: [],
   history: [],
   auditLog: [],
   logs: logger.getAll(),
@@ -58,6 +67,78 @@ const state = {
   lastUpdatedTurretIds: [],
   animateNextTab: true
 };
+
+let viradaModalShowing = false;
+
+function renderViradaBanner(handlers) {
+  if (!viradaBannerEl) return;
+  const v = state.virada;
+  if (!v?.active) {
+    document.documentElement.removeAttribute('data-virada');
+    viradaBannerEl.className = 'virada-banner';
+    viradaBannerEl.innerHTML = '';
+    return;
+  }
+
+  document.documentElement.setAttribute('data-virada', 'active');
+  const metrics = viradaService.getTimerMetrics(v);
+  const subLabel = v.substituteName
+    ? `${v.substituteName} (Mat. ${v.substituteMatricula})`
+    : `Mat. ${v.substituteMatricula}`;
+
+  viradaBannerEl.className = `virada-banner virada-banner--visible ${
+    metrics.exceeded ? 'virada-banner--exceeded' : ''
+  }`;
+  viradaBannerEl.innerHTML = `
+    <div>
+      <span>${metrics.exceeded ? '⚠ TEMPO DE VIRADA EXCEDIDO!' : 'MODO VIRADA ATIVO'}</span>
+      <span> • Cobrindo: ${escapeHtml(subLabel)}</span>
+    </div>
+    <div class="swap-row">
+      <span class="virada-banner__clock">
+        ${metrics.exceeded ? `+${metrics.formattedRemainingOrOver}` : metrics.formattedRemainingOrOver}
+      </span>
+      <button type="button" class="btn btn--secondary btn--sm" data-action="stop-virada-banner">
+        Encerrar
+      </button>
+    </div>
+  `;
+  viradaBannerEl.querySelector('[data-action="stop-virada-banner"]')?.addEventListener('click', () => {
+    handlers.onStopVirada();
+  });
+
+  // [LÓGICA]: Avisa exatamente quando ultrapassar 1 hora (mas permite continuar rodando!)
+  if (metrics.exceeded && !v.exceededAlertShown && !viradaModalShowing) {
+    viradaModalShowing = true;
+    state.virada = viradaService.markExceededShown(false);
+    storageService
+      .addAuditEntry({
+        category: 'security',
+        action: 'Tempo de Virada excedeu 1 hora',
+        target: `Virada Mat. ${v.substituteMatricula}`,
+        details: `Cobertura ultrapassou 60 minutos (Principal: Mat. ${v.principalMatricula || '—'}).`,
+        actor: `Virada Mat. ${v.substituteMatricula}`
+      })
+      .then(() => storageService.getAuditLog())
+      .then((logs) => { state.auditLog = logs; })
+      .catch(() => {});
+
+    openConfirmModal(modalRootEl, {
+      title: '⚠ Tempo de Virada Excedido (1h)',
+      message: `A virada da Matrícula ${v.substituteMatricula} ultrapassou o limite previsto de 1 hora para retorno do operador principal.`,
+      details: [
+        'Você pode encerrar a virada agora ou continuar contando o tempo excedido.',
+        'Este alerta foi registrado automaticamente na Auditoria da Liderança.'
+      ],
+      confirmLabel: 'Encerrar Virada Agora',
+      cancelLabel: 'Continuar em Virada'
+    }).then((shouldStop) => {
+      viradaModalShowing = false;
+      state.virada = viradaService.markExceededShown(true);
+      if (shouldStop) handlers.onStopVirada();
+    });
+  }
+}
 
 function renderStatusBanner(handlers) {
   if (!bannerEl) return;
@@ -94,6 +175,7 @@ let handlers;
 
 function renderAll() {
   renderHeader(headerEl, state, handlers);
+  renderViradaBanner(handlers);
   renderStatusBanner(handlers);
   renderBottomNav(navEl, state, handlers);
 
@@ -125,6 +207,7 @@ async function reloadFromStorage() {
   state.turrets = await storageService.getTurrets();
   state.tools = await storageService.getTools();
   state.presets = await storageService.getPresets();
+  state.operators = await storageService.getOperators();
   state.history = await storageService.getHistory();
   state.auditLog = await storageService.getAuditLog();
   state.preferences = storageService.getPreferences();
@@ -136,7 +219,6 @@ async function reloadFromStorage() {
 
 async function bootstrap() {
   logger.attachGlobalHandlers();
-  playIntroSplash();
 
   const initialHash = window.location.hash.replace('#', '');
   if (['turrets', 'presets', 'catalog', 'history', 'owner'].includes(initialHash)) {
@@ -159,7 +241,20 @@ async function bootstrap() {
   });
 
   await reloadFromStorage();
-  logger.info('Aplicativo Doosan (Perto S.A.) pronto para uso.');
+
+  // [LÓGICA]: Intro aguarda o toque do usuário e em seguida exige matrícula de operador
+  playIntroSplash(() => {
+    renderOperatorGate(state, handlers);
+  });
+
+  // [LÓGICA]: Cronômetro ao vivo de 1 segundo para o Modo Virada
+  setInterval(() => {
+    if (state.virada?.active) {
+      renderViradaBanner(handlers);
+    }
+  }, 1000);
+
+  logger.info('Aplicativo Doosan (Perto S.A.) v2.1 pronto para uso.');
 }
 
 bootstrap().catch((err) => {

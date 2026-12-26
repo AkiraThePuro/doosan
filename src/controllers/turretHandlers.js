@@ -5,8 +5,10 @@
 
 import { createDefaultTurret, storageService } from '../services/storageService.js';
 import { leadershipService } from '../services/leadershipService.js';
+import { operatorService } from '../services/operatorService.js';
+import { createInitialWear, getTurretWear } from '../services/toolWearService.js';
 import { logger } from '../services/loggerService.js';
-import { showToast } from '../utils/helpers.js';
+import { normalizeText, showToast } from '../utils/helpers.js';
 import { updateTurretResults } from '../components/turretGrid.js';
 import { updateCatalogResults } from '../components/catalogView.js';
 import { updatePresetResults } from '../components/presetsView.js';
@@ -139,7 +141,14 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
 
       const current = state.turrets[index];
       const prevName = getToolNameById(current.toolId);
-      const updated = { ...current, ...changes, updatedAt: new Date().toISOString() };
+      const nextTool = changes.toolId ? state.tools.find((t) => t.id === changes.toolId) : null;
+      const toolChanged = current.toolId !== changes.toolId;
+      const nextWear = !changes.toolId
+        ? null
+        : toolChanged || !current.wear
+          ? createInitialWear(nextTool)
+          : current.wear;
+      const updated = { ...current, ...changes, wear: nextWear, updatedAt: new Date().toISOString() };
       const newName = getToolNameById(updated.toolId);
 
       try {
@@ -195,6 +204,7 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
         customSpec: '',
         status: 'empty',
         notes: '',
+        wear: null,
         updatedAt: new Date().toISOString()
       };
 
@@ -261,8 +271,8 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       const dst = state.turrets[dstIdx];
       const now = new Date().toISOString();
 
-      const newSrc = { ...src, toolId: dst.toolId, customSpec: dst.customSpec, status: dst.status, notes: dst.notes, updatedAt: now };
-      const newDst = { ...dst, toolId: src.toolId, customSpec: src.customSpec, status: src.status, notes: src.notes, updatedAt: now };
+      const newSrc = { ...src, toolId: dst.toolId, customSpec: dst.customSpec, status: dst.status, notes: dst.notes, wear: dst.wear || null, updatedAt: now };
+      const newDst = { ...dst, toolId: src.toolId, customSpec: src.customSpec, status: src.status, notes: src.notes, wear: src.wear || null, updatedAt: now };
 
       try {
         await storageService.saveTurrets([newSrc, newDst]);
@@ -295,6 +305,202 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       } catch (err) {
         logger.error('Erro ao trocar torres (Swap)', err.message);
         showToast('Falha ao salvar a troca das torres.', 'error');
+        return false;
+      }
+    },
+
+    // [LÓGICA]: Incrementa contagem realista de desgaste em uma torre e avisa se vencer
+    onIncrementTurretWear: async (turretId, delta = 1) => {
+      const idx = state.turrets.findIndex((t) => t.id === turretId);
+      if (idx < 0) return false;
+      const turret = state.turrets[idx];
+      const tool = state.tools.find((t) => t.id === turret.toolId);
+      if (!tool) return false;
+
+      const cur = getTurretWear(turret, tool);
+      const nextUsed = cur.usedCycles + Math.max(1, Math.round(delta));
+      const crossedLimit = !cur.isExpired && nextUsed >= cur.maxCycles;
+      const updated = {
+        ...turret,
+        wear: {
+          usedCycles: nextUsed,
+          maxCycles: cur.maxCycles,
+          alertIgnored: crossedLimit ? false : cur.alertIgnored,
+          alertIgnoredBy: crossedLimit ? null : cur.alertIgnoredBy,
+          alertIgnoredAt: crossedLimit ? null : cur.alertIgnoredAt
+        },
+        updatedAt: new Date().toISOString()
+      };
+
+      try {
+        await storageService.saveTurret(updated);
+        state.turrets[idx] = updated;
+        state.lastUpdatedTurretIds = [updated.id];
+        await recordAudit({
+          category: 'turret',
+          action: crossedLimit ? 'Vida útil da ferramenta atingida (Aviso de Troca)' : 'Ciclos de desgaste registrados',
+          target: updated.code,
+          details: `${tool.name}: ${nextUsed}/${cur.maxCycles} ciclos (+${delta})`
+        });
+        renderAll();
+        if (crossedLimit || nextUsed >= cur.maxCycles) {
+          showToast(`⚠ ${updated.code} atingiu a vida útil (${nextUsed}/${cur.maxCycles})! Trocar ferramenta.`, 'error', { duration: 5500 });
+        } else {
+          showToast(`${updated.code}: +${delta} ciclo(s) (${nextUsed}/${cur.maxCycles}).`, 'success');
+        }
+        return true;
+      } catch (err) {
+        logger.error('Erro ao registrar desgaste', err.message);
+        showToast('Falha ao registrar desgaste.', 'error');
+        return false;
+      }
+    },
+
+    // [LÓGICA]: Roda +1 peça de um Preset somando +1 ciclo em todas as torres daquela peça
+    onRunPresetCycle: async (presetId) => {
+      const preset = state.presets.find((p) => p.id === presetId);
+      if (!preset) return;
+      const toolsById = new Map(state.tools.map((t) => [t.id, t]));
+      const touched = [];
+      const newlyExpired = [];
+
+      for (const req of preset.tools || []) {
+        const reqNorm = normalizeText(req.name);
+        const idx = state.turrets.findIndex((turret) => {
+          if (!turret.toolId) return false;
+          if (req.toolId && turret.toolId === req.toolId) return true;
+          const mt = toolsById.get(turret.toolId);
+          return Boolean(mt && reqNorm && normalizeText(mt.name) === reqNorm);
+        });
+        if (idx < 0 || touched.some((item) => item.id === state.turrets[idx].id)) continue;
+
+        const turret = state.turrets[idx];
+        const tool = toolsById.get(turret.toolId);
+        const cur = getTurretWear(turret, tool);
+        const nextUsed = cur.usedCycles + 1;
+        const crossed = !cur.isExpired && nextUsed >= cur.maxCycles;
+        const updated = {
+          ...turret,
+          wear: {
+            usedCycles: nextUsed,
+            maxCycles: cur.maxCycles,
+            alertIgnored: crossed ? false : cur.alertIgnored,
+            alertIgnoredBy: crossed ? null : cur.alertIgnoredBy,
+            alertIgnoredAt: crossed ? null : cur.alertIgnoredAt
+          },
+          updatedAt: new Date().toISOString()
+        };
+        state.turrets[idx] = updated;
+        touched.push(updated);
+        if (crossed || nextUsed >= cur.maxCycles) newlyExpired.push(updated.code);
+      }
+
+      if (touched.length === 0) {
+        showToast('Nenhuma ferramenta deste preset está montada nas torres.', 'error');
+        return;
+      }
+
+      try {
+        await storageService.saveTurrets(touched);
+        await recordAudit({
+          category: 'preset',
+          action: 'Peça rodada (+1 ciclo de desgaste)',
+          target: preset.partCode || preset.partName,
+          details: `Desgaste somado em ${touched.map((t) => t.code).join(', ')}${newlyExpired.length ? ` • ⚠ Vencidas: ${newlyExpired.join(', ')}` : ''}`
+        });
+        renderAll();
+        if (newlyExpired.length > 0) {
+          showToast(`⚠ Trocar ferramenta em: ${newlyExpired.join(', ')}!`, 'error', { duration: 6000 });
+        } else {
+          showToast(`+1 peça "${preset.partName}" registrada (${touched.length} torres).`, 'success');
+        }
+      } catch (err) {
+        logger.error('Erro ao registrar peça do preset', err.message);
+        showToast('Falha ao atualizar desgaste do preset.', 'error');
+      }
+    },
+
+    // [LÓGICA]: Permite ignorar o aviso de troca (registrando quem ignorou na auditoria!)
+    onIgnoreWearAlert: async (turretIds) => {
+      const actor = operatorService.getActiveActorLabel();
+      const now = new Date().toISOString();
+      const updatedList = [];
+
+      for (const id of turretIds) {
+        const idx = state.turrets.findIndex((t) => t.id === id);
+        if (idx < 0) continue;
+        const turret = state.turrets[idx];
+        const tool = state.tools.find((t) => t.id === turret.toolId);
+        if (!tool) continue;
+        const cur = getTurretWear(turret, tool);
+        const updated = {
+          ...turret,
+          wear: {
+            usedCycles: cur.usedCycles,
+            maxCycles: cur.maxCycles,
+            alertIgnored: true,
+            alertIgnoredBy: actor,
+            alertIgnoredAt: now
+          },
+          updatedAt: now
+        };
+        state.turrets[idx] = updated;
+        updatedList.push(updated);
+      }
+
+      if (updatedList.length === 0) return;
+      await storageService.saveTurrets(updatedList);
+      await recordAudit({
+        category: 'turret',
+        action: 'Aviso de troca de ferramenta ignorado',
+        target: updatedList.map((t) => t.code).join(', '),
+        details: `Aviso dispensado temporariamente por ${actor}.`
+      });
+      renderAll();
+      showToast('Aviso de troca ignorado e registrado na auditoria.', 'info');
+    },
+
+    // [CUIDADO]: Alterar limite ou zerar contagem de desgaste é EXCLUSIVO da Liderança!
+    onLeaderUpdateWear: async (turretId, { usedCycles, maxCycles, reset = false }) => {
+      if (!leadershipService.isLeader()) {
+        showToast('Somente o Modo Liderança pode alterar ou zerar o desgaste.', 'error');
+        return false;
+      }
+      const idx = state.turrets.findIndex((t) => t.id === turretId);
+      if (idx < 0) return false;
+      const turret = state.turrets[idx];
+      const safeMax = Math.max(1, Math.min(99999, Math.round(Number(maxCycles) || 250)));
+      const safeUsed = reset ? 0 : Math.max(0, Math.min(99999, Math.round(Number(usedCycles) || 0)));
+
+      const updated = {
+        ...turret,
+        status: reset ? 'ok' : turret.status,
+        wear: {
+          usedCycles: safeUsed,
+          maxCycles: safeMax,
+          alertIgnored: false,
+          alertIgnoredBy: null,
+          alertIgnoredAt: null
+        },
+        updatedAt: new Date().toISOString()
+      };
+
+      try {
+        await storageService.saveTurret(updated);
+        state.turrets[idx] = updated;
+        state.lastUpdatedTurretIds = [updated.id];
+        await recordAudit({
+          category: 'turret',
+          action: reset ? 'Desgaste zerado pela Liderança (Ferramenta Nova)' : 'Contagem de desgaste ajustada pela Liderança',
+          target: updated.code,
+          details: `Novo status de vida útil: ${safeUsed}/${safeMax} ciclos.`
+        });
+        renderAll();
+        showToast(reset ? `${updated.code}: desgaste zerado!` : `${updated.code}: desgaste atualizado (${safeUsed}/${safeMax}).`, 'success');
+        return true;
+      } catch (err) {
+        logger.error('Erro ao ajustar desgaste', err.message);
+        showToast('Falha ao atualizar desgaste.', 'error');
         return false;
       }
     },

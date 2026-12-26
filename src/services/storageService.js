@@ -146,6 +146,17 @@ export const storageService = {
     notifyOtherTabs();
   },
 
+  // [LÓGICA]: Perfis de Operadores (matrícula, nome, foto, turno, infos e tags da liderança)
+  async getOperators() {
+    const items = await idbDriver.getAll('operators');
+    return items.sort((a, b) => String(a.matricula || '').localeCompare(String(b.matricula || ''), 'pt-BR'));
+  },
+
+  async saveOperator(profile) {
+    await idbDriver.putMany('operators', [profile]);
+    notifyOtherTabs();
+  },
+
   // [LÓGICA]: Trilha de Auditoria Completa da Liderança (nunca desligável, até 1000 eventos)
   async getAuditLog() {
     const items = await idbDriver.getAll('audit');
@@ -256,21 +267,23 @@ export const storageService = {
   },
 
   async exportBackup() {
-    const [turrets, toolsCatalog, history, presets, auditLog] = await Promise.all([
+    const [turrets, toolsCatalog, history, presets, auditLog, operators] = await Promise.all([
       this.getTurrets(),
       this.getTools(),
       this.getHistory(),
       this.getPresets(),
-      this.getAuditLog()
+      this.getAuditLog(),
+      this.getOperators()
     ]);
     return {
-      schemaVersion: 3,
+      schemaVersion: 4,
       app: 'doosan-tool-manager',
       totalTurrets: turrets.length,
       exportedAt: new Date().toISOString(),
       turrets,
       toolsCatalog,
       presets,
+      operators,
       history,
       auditLog,
       preferences: this.getPreferences()

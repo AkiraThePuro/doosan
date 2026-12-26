@@ -42,5 +42,15 @@ export const AUDIT_CATEGORY_LABELS = {
   preset: 'Preset / Receita',
   catalog: 'Catálogo',
   program: 'Programa / Config',
-  security: 'Liderança'
+  security: 'Liderança / Turno'
 };
+
+// [EDITE AQUI]: Tags corporativas prontas que a Liderança pode atribuir aos operadores
+export const DEFAULT_OPERATOR_TAGS = [
+  'Programador',
+  'Preparador CNC',
+  'Mecânico',
+  'Operador CNC',
+  'Setup',
+  'Inspetor de Qualidade'
+];

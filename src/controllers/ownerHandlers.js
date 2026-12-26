@@ -8,6 +8,8 @@ import { APP_CONTENT } from '../config/content.js';
 import { storageService } from '../services/storageService.js';
 import { pwaService } from '../services/pwaService.js';
 import { leadershipService } from '../services/leadershipService.js';
+import { operatorService } from '../services/operatorService.js';
+import { formatDuration, viradaService } from '../services/viradaService.js';
 import { logger } from '../services/loggerService.js';
 import { applyThemePreferences } from '../services/themeService.js';
 import {
@@ -19,6 +21,9 @@ import {
 } from '../utils/helpers.js';
 import { openConfirmModal } from '../components/confirmModal.js';
 import { openLeadershipLoginModal } from '../components/leadershipLoginModal.js';
+import { openProfileModal } from '../components/profileModal.js';
+import { openViradaModal } from '../components/viradaModal.js';
+import { renderOperatorGate } from '../components/operatorGate.js';
 import { updateLeadershipAuditList } from '../components/leadershipView.js';
 import { resetPresetDraft } from '../components/presetsView.js';
 
@@ -51,6 +56,195 @@ export function createOwnerHandlers({
 
     onOpenLeaderLogin: () => {
       openLeadershipLoginModal(modalRootEl, getAllHandlers());
+    },
+
+    onOperatorLogin: async ({ matricula, name }) => {
+      const cleanMat = String(matricula || '').trim();
+      const cleanName = String(name || '').trim();
+      if (cleanMat.length < 3 || !cleanName) return false;
+
+      const existing = (state.operators || []).find((o) => o.matricula === cleanMat);
+      const profile = existing
+        ? { ...existing, name: cleanName || existing.name, updatedAt: new Date().toISOString() }
+        : {
+            matricula: cleanMat,
+            name: cleanName,
+            shift: '1º Turno',
+            sector: 'Usinagem CNC — Doosan',
+            bio: '',
+            photoDataUrl: '',
+            tags: [],
+            updatedAt: new Date().toISOString()
+          };
+
+      await storageService.saveOperator(profile);
+      state.operators = await storageService.getOperators();
+      state.operator = operatorService.setSession(profile);
+
+      await recordAudit({
+        category: 'security',
+        action: 'Operador iniciou turno no aplicativo',
+        target: `Mat. ${profile.matricula}`,
+        details: `${profile.name} (${profile.shift})`,
+        actor: `${profile.name} (Mat. ${profile.matricula})`
+      });
+      renderAll();
+      showToast(`Bem-vindo, ${profile.name}!`, 'success');
+      return true;
+    },
+
+    onOperatorLogout: async () => {
+      const prev = state.operator;
+      operatorService.clearSession();
+      state.operator = null;
+      if (prev) {
+        await recordAudit({
+          category: 'security',
+          action: 'Operador encerrou turno / trocou matrícula',
+          target: `Mat. ${prev.matricula}`,
+          details: prev.name || '',
+          actor: `${prev.name || 'Operador'} (Mat. ${prev.matricula})`
+        });
+      }
+      renderAll();
+      renderOperatorGate(state, getAllHandlers());
+    },
+
+    onOpenProfile: () => {
+      openProfileModal(modalRootEl, state, getAllHandlers());
+    },
+
+    onSaveOperatorProfile: async (profile) => {
+      try {
+        await storageService.saveOperator(profile);
+        state.operators = await storageService.getOperators();
+        state.operator = operatorService.setSession(profile);
+        await recordAudit({
+          category: 'program',
+          action: 'Perfil de operador atualizado',
+          target: `Mat. ${profile.matricula}`,
+          details: `${profile.name} • ${profile.shift} • ${profile.sector}`
+        });
+        renderAll();
+        showToast('Perfil atualizado com sucesso!', 'success');
+        return true;
+      } catch (err) {
+        logger.error('Erro ao salvar perfil do operador', err.message);
+        showToast('Falha ao salvar perfil.', 'error');
+        return false;
+      }
+    },
+
+    // [CUIDADO]: Atribuição e remoção de TAGS é exclusiva do Modo Liderança!
+    onAddOperatorTag: async (matricula, tag) => {
+      if (!leadershipService.isLeader()) {
+        showToast('Somente a Liderança pode adicionar tags.', 'error');
+        return;
+      }
+      const cleanTag = String(tag || '').trim().slice(0, 32);
+      if (!cleanTag) return;
+      const op = (state.operators || []).find((o) => o.matricula === matricula);
+      if (!op) return;
+      const nextTags = Array.from(new Set([...(op.tags || []), cleanTag])).slice(0, 10);
+      await storageService.saveOperator({ ...op, tags: nextTags, updatedAt: new Date().toISOString() });
+      state.operators = await storageService.getOperators();
+      await recordAudit({
+        category: 'security',
+        action: 'Tag corporativa adicionada ao operador',
+        target: `Mat. ${op.matricula}`,
+        details: `${op.name}: + "${cleanTag}"`
+      });
+      renderAll();
+      showToast(`Tag "${cleanTag}" adicionada a ${op.name}!`, 'success');
+    },
+
+    onRemoveOperatorTag: async (matricula, tag) => {
+      if (!leadershipService.isLeader()) {
+        showToast('Somente a Liderança pode remover tags.', 'error');
+        return;
+      }
+      const op = (state.operators || []).find((o) => o.matricula === matricula);
+      if (!op) return;
+      const nextTags = (op.tags || []).filter((t) => t !== tag);
+      await storageService.saveOperator({ ...op, tags: nextTags, updatedAt: new Date().toISOString() });
+      state.operators = await storageService.getOperators();
+      await recordAudit({
+        category: 'security',
+        action: 'Tag corporativa removida do operador',
+        target: `Mat. ${op.matricula}`,
+        details: `${op.name}: removida tag "${tag}"`,
+        isDeletion: true
+      });
+      renderAll();
+      showToast(`Tag "${tag}" removida.`, 'info');
+    },
+
+    onOpenVirada: () => {
+      openViradaModal(modalRootEl, state, getAllHandlers());
+    },
+
+    onStartVirada: async ({ matricula, name }) => {
+      const cleanMat = String(matricula || '').trim();
+      const existing = (state.operators || []).find((o) => o.matricula === cleanMat);
+      const subName = String(name || existing?.name || '').trim();
+      if (!existing && cleanMat.length >= 3) {
+        await storageService.saveOperator({
+          matricula: cleanMat,
+          name: subName || `Operador ${cleanMat}`,
+          shift: 'Virada',
+          sector: 'Usinagem CNC — Doosan',
+          bio: '',
+          photoDataUrl: '',
+          tags: [],
+          updatedAt: new Date().toISOString()
+        });
+        state.operators = await storageService.getOperators();
+      }
+
+      state.virada = viradaService.start({
+        substituteMatricula: cleanMat,
+        substituteName: subName,
+        principalMatricula: state.operator?.matricula || '',
+        principalName: state.operator?.name || ''
+      });
+      document.documentElement.setAttribute('data-virada', 'active');
+
+      await recordAudit({
+        category: 'security',
+        action: 'Modo Virada (1h) iniciado',
+        target: `Virada Mat. ${cleanMat}`,
+        details: `Cobertura por ${subName || `Mat. ${cleanMat}`} no lugar de ${state.operator?.name || 'Principal'} (Mat. ${state.operator?.matricula || '—'})`
+      });
+      renderAll();
+      showToast(`Modo Virada ativado! Cronômetro de 1 hora iniciado.`, 'info');
+    },
+
+    onStopVirada: async () => {
+      const current = viradaService.getState();
+      if (!current) return;
+      const metrics = viradaService.getTimerMetrics(current);
+      const confirmed = await openConfirmModal(modalRootEl, {
+        title: 'Encerrar Modo Virada',
+        message: `Confirmar retorno do operador principal e encerrar cobertura da Matrícula ${current.substituteMatricula}?`,
+        details: [
+          `Tempo decorrido: ${metrics?.formattedElapsed || '00:00:00'}`,
+          metrics?.exceeded ? `Status: Tempo excedido (+${metrics.formattedRemainingOrOver})` : 'Status: Dentro de 1 hora'
+        ],
+        confirmLabel: 'Encerrar Virada'
+      });
+      if (!confirmed) return;
+
+      viradaService.stop();
+      state.virada = null;
+      document.documentElement.removeAttribute('data-virada');
+      await recordAudit({
+        category: 'security',
+        action: 'Modo Virada encerrado',
+        target: `Virada Mat. ${current.substituteMatricula}`,
+        details: `Duração total: ${metrics?.formattedElapsed || '00:00:00'}${metrics?.exceeded ? ' (EXCEDEU 1 HORA)' : ''}`
+      });
+      renderAll();
+      showToast('Modo Virada encerrado. Interface restaurada!', 'success');
     },
 
     onLeaderLogin: async (username, password) => {
@@ -357,6 +551,7 @@ export function createOwnerHandlers({
         state.turrets = await storageService.getTurrets();
         state.tools = await storageService.getTools();
         state.presets = await storageService.getPresets();
+        state.operators = await storageService.getOperators();
         state.history = await storageService.getHistory();
         state.preferences = storageService.getPreferences();
         state.logs = logger.getAll();

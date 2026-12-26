@@ -4,7 +4,7 @@
 // de TUDO (exclusões, alterações do programa, torres, presets e acessos) + exportação.
 // ============================================================================
 
-import { AUDIT_CATEGORY_LABELS, AUDIT_FILTERS } from '../config/leadership.js';
+import { AUDIT_CATEGORY_LABELS, AUDIT_FILTERS, DEFAULT_OPERATOR_TAGS } from '../config/leadership.js';
 import { escapeHtml, normalizeText } from '../utils/helpers.js';
 import { iconSvg } from './icons.js';
 
@@ -214,6 +214,95 @@ export function renderLeadershipView(container, state, handlers) {
 
       <div id="leader-audit-list"></div>
     </section>
+
+    <section class="panel-card">
+      <h2 class="panel-card__title">
+        <span class="panel-card__title-group">
+          ${iconSvg('user')}
+          <span>Operadores &amp; Tags Corporativas (${(state.operators || []).length})</span>
+        </span>
+      </h2>
+      ${
+        (state.operators || []).length === 0
+          ? `<div class="empty-state">Nenhum operador cadastrado ainda.</div>`
+          : `<div class="list-stack">
+              ${(state.operators || [])
+                .map((op) => {
+                  const tags = op.tags || [];
+                  const initials = (op.name || 'OP').slice(0, 2).toUpperCase();
+                  return `
+                    <article class="preset-card" style="border-left-color:#005ca9;">
+                      <div class="gate-recognized__row">
+                        ${
+                          op.photoDataUrl
+                            ? `<img src="${op.photoDataUrl}" alt="${escapeHtml(op.name)}" class="op-avatar-img" />`
+                            : `<div class="op-avatar-fallback">${escapeHtml(initials)}</div>`
+                        }
+                        <div class="list-item__info">
+                          <div class="list-item__title">
+                            <span>${escapeHtml(op.name || 'Sem nome')}</span>
+                            <span class="turret-code">Mat. ${escapeHtml(op.matricula)}</span>
+                          </div>
+                          <div class="list-item__sub">
+                            ${escapeHtml(op.shift || 'Turno não informado')}${op.sector ? ` • ${escapeHtml(op.sector)}` : ''}${op.bio ? ` • ${escapeHtml(op.bio)}` : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="tag-row">
+                        ${
+                          tags.length > 0
+                            ? tags
+                                .map(
+                                  (tag) => `
+                                  <button
+                                    type="button"
+                                    class="tag-chip-remove"
+                                    data-remove-op-tag="${escapeHtml(op.matricula)}|${escapeHtml(tag)}"
+                                    title="Remover tag"
+                                  >
+                                    <span>${escapeHtml(tag)}</span>
+                                    <span>×</span>
+                                  </button>`
+                                )
+                                .join('')
+                            : '<span class="form-hint" style="margin:0;">Sem tags atribuídas.</span>'
+                        }
+                      </div>
+
+                      <div class="chip-scroll">
+                        ${DEFAULT_OPERATOR_TAGS.filter((t) => !tags.includes(t))
+                          .map(
+                            (presetTag) => `
+                            <button
+                              type="button"
+                              class="chip"
+                              data-add-preset-tag="${escapeHtml(op.matricula)}|${escapeHtml(presetTag)}"
+                            >+ ${escapeHtml(presetTag)}</button>`
+                          )
+                          .join('')}
+                      </div>
+
+                      <div class="swap-row">
+                        <input
+                          type="text"
+                          maxlength="32"
+                          data-custom-tag-input="${escapeHtml(op.matricula)}"
+                          placeholder="Outra tag personalizada..."
+                        />
+                        <button
+                          type="button"
+                          class="btn btn--leader btn--sm btn--nowrap"
+                          data-add-custom-tag="${escapeHtml(op.matricula)}"
+                        >+ Tag</button>
+                      </div>
+                    </article>
+                  `;
+                })
+                .join('')}
+            </div>`
+      }
+    </section>
   `;
 
   updateLeadershipAuditList(container, state);
@@ -251,5 +340,28 @@ export function renderLeadershipView(container, state, handlers) {
 
   container.querySelector('[data-action="export-audit-csv"]')?.addEventListener('click', () => {
     handlers.onExportAuditCsv();
+  });
+
+  container.querySelectorAll('[data-add-preset-tag]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [matricula, tag] = btn.dataset.addPresetTag.split('|');
+      handlers.onAddOperatorTag(matricula, tag);
+    });
+  });
+
+  container.querySelectorAll('[data-add-custom-tag]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const matricula = btn.dataset.addCustomTag;
+      const input = container.querySelector(`[data-custom-tag-input="${CSS.escape(matricula)}"]`);
+      const tag = String(input?.value || '').trim();
+      if (tag) handlers.onAddOperatorTag(matricula, tag);
+    });
+  });
+
+  container.querySelectorAll('[data-remove-op-tag]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [matricula, tag] = btn.dataset.removeOpTag.split('|');
+      handlers.onRemoveOperatorTag(matricula, tag);
+    });
   });
 }

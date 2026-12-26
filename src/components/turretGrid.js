@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { APP_CONTENT } from '../config/content.js';
+import { getTurretWear } from '../services/toolWearService.js';
 import { escapeHtml, normalizeText, sanitizeCssColor } from '../utils/helpers.js';
 import { iconSvg } from './icons.js';
 
@@ -15,8 +16,11 @@ function getFilteredTurrets(state, toolsById) {
 
     if (state.turretFilter === 'occupied' && !tool) return false;
     if (state.turretFilter === 'empty' && tool) return false;
-    if (state.turretFilter === 'alert' && !['warn', 'danger'].includes(turret.status)) {
-      return false;
+    if (state.turretFilter === 'alert') {
+      const w = tool ? getTurretWear(turret, tool) : null;
+      if (!['warn', 'danger'].includes(turret.status) && !w?.isExpired && !w?.isNearLimit) {
+        return false;
+      }
     }
 
     if (!query) return true;
@@ -42,8 +46,15 @@ function getFilteredTurrets(state, toolsById) {
 function buildTurretCard(turret, toolsById, features, index, pulseSet, shouldAnimate) {
   const tool = turret.toolId ? toolsById.get(turret.toolId) : null;
   const isEmpty = !tool;
-  const statusKey = isEmpty ? 'empty' : turret.status || 'ok';
+  const wear = !isEmpty ? getTurretWear(turret, tool) : null;
+  const wearExpiredActive = Boolean(wear?.isExpired && !wear?.alertIgnored);
+  const statusKey = isEmpty ? 'empty' : wearExpiredActive ? 'danger' : turret.status || 'ok';
   const statusInfo = APP_CONTENT.statuses[statusKey] || APP_CONTENT.statuses.ok;
+  const badgeText = wearExpiredActive
+    ? 'Trocar!'
+    : wear?.isExpired && wear?.alertIgnored
+      ? 'Ignorado'
+      : statusInfo.short;
   const accentColor = isEmpty
     ? 'var(--color-status-empty)'
     : sanitizeCssColor(tool.color, APP_CONTENT.defaultAccentColor);
@@ -57,18 +68,30 @@ function buildTurretCard(turret, toolsById, features, index, pulseSet, shouldAni
       ? 'turret-card--animate'
       : '';
 
+  const wearBarHtml = wear
+    ? `<div class="wear-bar-wrap">
+        <div class="wear-bar-meta">
+          <span>Vida: ${wear.usedCycles}/${wear.maxCycles}</span>
+          <span>${wear.pctRemaining}%</span>
+        </div>
+        <div class="wear-bar">
+          <div class="wear-bar__fill ${wear.isExpired ? 'wear-bar__fill--danger' : wear.isNearLimit ? 'wear-bar__fill--warn' : ''}" style="width:${wear.pctUsed}%"></div>
+        </div>
+      </div>`
+    : '';
+
   return `
     <button
       type="button"
-      class="turret-card ${isEmpty ? 'turret-card--empty' : ''} ${animClass}"
+      class="turret-card ${isEmpty ? 'turret-card--empty' : ''} ${wearExpiredActive ? 'turret-card--wear-expired' : ''} ${animClass}"
       style="--turret-accent: ${escapeHtml(accentColor)}; --card-idx: ${index}"
       data-turret-id="${Number(turret.id)}"
     >
       <div class="turret-card__top">
         <span class="turret-code">${escapeHtml(turret.code)}</span>
         ${
-          features.enableWearStatus || isEmpty
-            ? `<span class="badge badge--${escapeHtml(statusKey)}">${escapeHtml(statusInfo.short)}</span>`
+          features.enableWearStatus || isEmpty || wear?.isExpired
+            ? `<span class="badge badge--${escapeHtml(statusKey)}">${escapeHtml(badgeText)}</span>`
             : ''
         }
       </div>
@@ -80,6 +103,7 @@ function buildTurretCard(turret, toolsById, features, index, pulseSet, shouldAni
             ? `<span class="turret-card__meta">${escapeHtml(turret.offsetInfo)}</span>`
             : ''
         }
+        ${wearBarHtml}
       </div>
     </button>
   `;
@@ -121,7 +145,16 @@ export function renderTurretGrid(container, state, handlers) {
   const { features, viewMode } = state.preferences;
   const occupiedCount = state.turrets.filter((t) => Boolean(t.toolId && toolsById.has(t.toolId))).length;
   const emptyCount = state.turrets.length - occupiedCount;
-  const alertCount = state.turrets.filter((t) => ['warn', 'danger'].includes(t.status)).length;
+  const expiredUnignored = state.turrets.filter((t) => {
+    const tool = t.toolId ? toolsById.get(t.toolId) : null;
+    const w = tool ? getTurretWear(t, tool) : null;
+    return Boolean(w?.isExpired && !w?.alertIgnored);
+  });
+  const alertCount = state.turrets.filter((t) => {
+    const tool = t.toolId ? toolsById.get(t.toolId) : null;
+    const w = tool ? getTurretWear(t, tool) : null;
+    return ['warn', 'danger'].includes(t.status) || Boolean(w?.isExpired || w?.isNearLimit);
+  }).length;
 
   const filterItems = [
     { id: 'all', label: `${APP_CONTENT.filters.all} (${state.turrets.length})` },
@@ -134,6 +167,28 @@ export function renderTurretGrid(container, state, handlers) {
   }
 
   container.innerHTML = `
+    ${
+      expiredUnignored.length > 0
+        ? `<section class="wear-alert-banner" role="alert">
+            <div class="wear-alert-banner__title">
+              ⚠ Aviso de Troca de Ferramenta (${expiredUnignored.length})
+            </div>
+            <div class="form-hint" style="margin:0;">
+              Vida útil atingida em: <strong>${escapeHtml(expiredUnignored.map((t) => t.code).join(', '))}</strong>.
+              Toque na torre para revisar ou ignore o aviso temporariamente.
+            </div>
+            <div class="swap-row">
+              <button type="button" class="btn btn--danger btn--sm btn--flex" data-action="open-first-expired">
+                Abrir ${escapeHtml(expiredUnignored[0].code)}
+              </button>
+              <button type="button" class="btn btn--secondary btn--sm btn--flex" data-action="ignore-all-expired">
+                Ignorar Aviso
+              </button>
+            </div>
+          </section>`
+        : ''
+    }
+
     <section class="toolbar" aria-label="Busca e filtros das torres">
       <div class="search-box">
         <span class="search-box__icon">${iconSvg('search')}</span>
@@ -209,6 +264,14 @@ export function renderTurretGrid(container, state, handlers) {
 
   container.querySelectorAll('[data-filter]').forEach((btn) => {
     btn.addEventListener('click', () => handlers.onFilterTurrets(btn.dataset.filter));
+  });
+
+  container.querySelector('[data-action="open-first-expired"]')?.addEventListener('click', () => {
+    if (expiredUnignored[0]) handlers.onOpenTurret(expiredUnignored[0].id);
+  });
+
+  container.querySelector('[data-action="ignore-all-expired"]')?.addEventListener('click', () => {
+    handlers.onIgnoreWearAlert(expiredUnignored.map((t) => t.id));
   });
 
   container.querySelector('[data-action="add-turret"]')?.addEventListener('click', () => {

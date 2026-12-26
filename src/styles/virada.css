@@ -1,0 +1,329 @@
+/* ==========================================================================
+   MODO VIRADA (TEMA LARANJA + CRONÔMETRO 1H), PORTÃO DE MATRÍCULA,
+   PERFIL COM FOTO/TAGS E BARRAS DE VIDA ÚTIL / DESGASTE DAS FERRAMENTAS
+   ========================================================================== */
+
+/* --- CTA PULSANTE DA INTRO (AGUARDA TOQUE) --- */
+.intro-splash__cta {
+  margin-top: 14px;
+  padding: 12px 24px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 92, 169, 0.28);
+  border: 1.5px solid rgba(56, 189, 248, 0.65);
+  color: #f3f6fb;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  animation: ctaPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes ctaPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); }
+  50% { transform: scale(1.04); box-shadow: 0 0 0 12px rgba(56, 189, 248, 0); }
+}
+
+/* --- PORTÃO OBRIGATÓRIO DE MATRÍCULA --- */
+.operator-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 25%, #11243f 0%, #0b111a 65%, #070a10 100%);
+  overflow-y: auto;
+  animation: fadeIn 240ms ease both;
+}
+
+.operator-gate__card {
+  width: min(100%, 420px);
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid rgba(0, 92, 169, 0.55);
+  border-top: 4px solid #005ca9;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.operator-gate__brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.operator-gate__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.operator-gate__wordmark {
+  height: 28px;
+  width: auto;
+}
+
+.operator-gate__title {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.operator-gate__sub {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.gate-recognized {
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: rgba(0, 92, 169, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.gate-recognized__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* --- AVATARES, PERFIL E TAGS --- */
+.op-avatar-img {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #005ca9;
+  flex-shrink: 0;
+}
+
+.op-avatar-img--sm {
+  width: 26px;
+  height: 26px;
+  border-width: 1.5px;
+}
+
+.op-avatar-img--lg {
+  width: 78px;
+  height: 78px;
+  border-width: 3px;
+}
+
+.op-avatar-fallback {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #005ca9, #0284c7);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.op-avatar-fallback--lg {
+  width: 78px;
+  height: 78px;
+  font-size: 26px;
+}
+
+.profile-photo-box {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.profile-photo-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  min-height: 32px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 92, 169, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #38bdf8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* --- MODO DE VIRADA (INTERFACE INTEIRA LARANJA + CRONÔMETRO 1H) --- */
+.btn--virada {
+  background: linear-gradient(135deg, #ea580c, #f97316);
+  color: #0f1217;
+  font-weight: 800;
+  border-color: rgba(251, 146, 60, 0.6);
+}
+
+.btn--virada:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f97316, #fb923c);
+}
+
+.virada-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(249, 115, 22, 0.2);
+  color: #fb923c;
+}
+
+.virada-info-box {
+  padding: 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: rgba(249, 115, 22, 0.14);
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  font-size: 14px;
+}
+
+[data-virada="active"] {
+  --color-primary: #f97316;
+  --color-primary-hover: #fb923c;
+  --color-primary-soft: rgba(249, 115, 22, 0.24);
+  --color-border: #c2410c;
+}
+
+[data-virada="active"] .app-header {
+  border-top: 4px solid #f97316;
+  background: linear-gradient(90deg, #431407 0%, #7c2d12 50%, #431407 100%);
+  border-bottom-color: #f97316;
+}
+
+[data-virada="active"][data-theme="light"] .app-header {
+  background: linear-gradient(90deg, #ffedd5 0%, #fed7aa 50%, #ffedd5 100%);
+}
+
+[data-virada="active"] .bottom-nav {
+  border-color: #f97316;
+  background: #2b1208;
+}
+
+[data-virada="active"][data-theme="light"] .bottom-nav {
+  background: #fff7ed;
+}
+
+.virada-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px var(--space-md);
+  background: linear-gradient(90deg, #ea580c, #f97316);
+  color: #0f1217;
+  font-weight: 800;
+  font-size: 13px;
+  border-bottom: 2px solid #fdba74;
+}
+
+.virada-banner--visible {
+  display: flex;
+}
+
+.virada-banner--exceeded {
+  background: linear-gradient(90deg, #b91c1c, #ea580c);
+  color: #ffffff;
+  animation: viradaAlertPulse 1.4s ease-in-out infinite;
+}
+
+.virada-banner__clock {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 18, 23, 0.22);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes viradaAlertPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.16); }
+}
+
+/* --- BARRA DE VIDA ÚTIL / DESGASTE NAS TORRES --- */
+.wear-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.wear-bar-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.wear-bar {
+  height: 5px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--color-bg);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+}
+
+.wear-bar__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-status-ok);
+  transition: width 240ms ease;
+}
+
+.wear-bar__fill--warn {
+  background: var(--color-status-warn);
+}
+
+.wear-bar__fill--danger {
+  background: var(--color-status-danger);
+}
+
+.wear-alert-banner {
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  background: rgba(239, 68, 68, 0.14);
+  border: 1.5px solid var(--color-status-danger);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wear-alert-banner__title {
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--color-status-danger);
+}
+
+.turret-card--wear-expired {
+  border-color: var(--color-status-danger);
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.45), var(--shadow-card);
+}

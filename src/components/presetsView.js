@@ -173,18 +173,21 @@ export function updatePresetResults(container, state) {
 
               <div class="preset-tool-list">${rowsHtml}</div>
 
-              ${
-                isLeader
-                  ? `<div class="preset-card__actions">
-                      <button type="button" class="btn btn--secondary btn--sm btn--flex" data-edit-preset="${escapeHtml(preset.id)}">
-                        Editar Preset
+              <div class="preset-card__actions">
+                <button type="button" class="btn btn--primary btn--sm btn--flex" data-run-preset="${escapeHtml(preset.id)}">
+                  +1 Peça Rodada
+                </button>
+                ${
+                  isLeader
+                    ? `<button type="button" class="btn btn--secondary btn--sm" data-edit-preset="${escapeHtml(preset.id)}">
+                        Editar
                       </button>
                       <button type="button" class="btn btn--danger btn--sm" data-delete-preset="${escapeHtml(preset.id)}" aria-label="Excluir preset">
                         ${iconSvg('trash')}
-                      </button>
-                    </div>`
-                  : ''
-              }
+                      </button>`
+                    : ''
+                }
+              </div>
             </article>
           `;
         })
@@ -438,6 +441,11 @@ export function renderPresetsView(container, state, handlers) {
   });
 
   container.querySelector('#preset-results')?.addEventListener('click', (e) => {
+    const runBtn = e.target.closest('[data-run-preset]');
+    if (runBtn) {
+      handlers.onRunPresetCycle(runBtn.dataset.runPreset);
+      return;
+    }
     const editBtn = e.target.closest('[data-edit-preset]');
     if (editBtn) {
       if (!state.leader) return;

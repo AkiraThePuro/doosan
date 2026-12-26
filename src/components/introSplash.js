@@ -1,20 +1,22 @@
 // ============================================================================
-// INTRO CORPORATIVA ANIMADA — PERTO S.A. (ABERTURA DO APLICATIVO)
-// [LÓGICA]: Exibe a abertura profissional com a logo PNG em alta definição
-// da Perto S.A. (~1,9s) com toque em qualquer ponto para pular imediatamente.
+// INTRO CORPORATIVA ANIMADA — PERTO S.A. (AGUARDA TOQUE PARA INICIAR)
+// [LÓGICA]: Exibe a logo oficial PNG da Perto S.A. em alta definição e
+// permanece na tela até o operador tocar para iniciar o aplicativo.
 // ============================================================================
 
 import { APP_CONTENT } from '../config/content.js';
 import { escapeHtml } from '../utils/helpers.js';
 
-export function playIntroSplash() {
+export function playIntroSplash(onComplete) {
   const existing = document.getElementById('intro-splash');
   if (existing) existing.remove();
 
   const splash = document.createElement('div');
   splash.id = 'intro-splash';
   splash.className = 'intro-splash';
-  splash.setAttribute('role', 'presentation');
+  splash.setAttribute('role', 'button');
+  splash.setAttribute('tabindex', '0');
+  splash.setAttribute('aria-label', 'Toque na tela para iniciar o aplicativo Doosan');
   splash.innerHTML = `
     <div class="intro-splash__glow" aria-hidden="true"></div>
     <div class="intro-splash__card">
@@ -33,11 +35,8 @@ export function playIntroSplash() {
       </div>
       <div class="intro-splash__divider" aria-hidden="true"></div>
       <h2 class="intro-splash__title">Gestão de Ferramental CNC</h2>
-      <p class="intro-splash__sub">Centro de Usinagem Doosan • Operação Offline Segura</p>
-      <div class="intro-splash__bar" aria-hidden="true">
-        <div class="intro-splash__bar-fill"></div>
-      </div>
-      <span class="intro-splash__skip">Toque na tela para iniciar</span>
+      <p class="intro-splash__sub">Centro de Usinagem Doosan</p>
+      <div class="intro-splash__cta">Toque na tela para iniciar</div>
     </div>
   `;
 
@@ -48,9 +47,17 @@ export function playIntroSplash() {
     if (dismissed) return;
     dismissed = true;
     splash.classList.add('intro-splash--out');
-    setTimeout(() => splash.remove(), 420);
+    setTimeout(() => {
+      splash.remove();
+      if (typeof onComplete === 'function') onComplete();
+    }, 380);
   }
 
   splash.addEventListener('click', dismiss);
-  setTimeout(dismiss, 2100);
+  splash.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      dismiss();
+    }
+  });
 }

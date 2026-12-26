@@ -327,15 +327,22 @@
   .app-shell {
     display: grid;
     grid-template-columns: 92px minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr;
     grid-template-areas:
       'nav header'
+      'nav virada'
       'nav banner'
       'nav main';
   }
 
   .app-header {
     grid-area: header;
+    padding-left: var(--space-lg);
+    padding-right: var(--space-lg);
+  }
+
+  .virada-banner {
+    grid-area: virada;
     padding-left: var(--space-lg);
     padding-right: var(--space-lg);
   }

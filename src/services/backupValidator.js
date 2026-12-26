@@ -81,6 +81,18 @@ export function validateAndSanitizeBackup(payload) {
         : 'ok'
       : 'empty';
 
+    const rawWear = raw.wear && typeof raw.wear === 'object' ? raw.wear : null;
+    const wear =
+      toolId && rawWear
+        ? {
+            usedCycles: Math.max(0, Math.round(Number(rawWear.usedCycles) || 0)),
+            maxCycles: Math.max(1, Math.round(Number(rawWear.maxCycles) || 250)),
+            alertIgnored: Boolean(rawWear.alertIgnored),
+            alertIgnoredBy: safeStr(rawWear.alertIgnoredBy, 80) || null,
+            alertIgnoredAt: safeStr(rawWear.alertIgnoredAt, 40) || null
+          }
+        : null;
+
     turretMap.set(id, {
       id,
       code: `${APP_CONTENT.turretPrefix}${id}`,
@@ -90,6 +102,7 @@ export function validateAndSanitizeBackup(payload) {
         safeStr(raw.offsetInfo, 40) || `H${String(id).padStart(2, '0')} / D${String(id).padStart(2, '0')}`,
       status,
       notes: safeStr(raw.notes, 300),
+      wear,
       updatedAt: safeStr(raw.updatedAt, 40) || null
     });
   }
@@ -162,7 +175,34 @@ export function validateAndSanitizeBackup(payload) {
       timestamp: safeStr(item.timestamp, 40) || new Date().toISOString()
     }));
 
-  // 6) Whitelist estrita de preferências (anti-Prototype Pollution)
+  // 6) Higieniza perfis de operadores (matrícula, foto dataURL segura, infos e tags)
+  const rawOps = Array.isArray(payload.operators) ? payload.operators : [];
+  const operators = rawOps
+    .filter((o) => o && typeof o === 'object' && safeStr(o.matricula, 30))
+    .slice(0, 300)
+    .map((o) => {
+      const photo =
+        typeof o.photoDataUrl === 'string' &&
+        /^data:image\/(jpeg|png|webp);base64,/i.test(o.photoDataUrl) &&
+        o.photoDataUrl.length < 180000
+          ? o.photoDataUrl
+          : '';
+      const tags = Array.isArray(o.tags)
+        ? o.tags.map((tag) => safeStr(tag, 32)).filter(Boolean).slice(0, 10)
+        : [];
+      return {
+        matricula: safeStr(o.matricula, 30),
+        name: safeStr(o.name, 80),
+        shift: safeStr(o.shift, 30),
+        sector: safeStr(o.sector, 80),
+        bio: safeStr(o.bio, 200),
+        photoDataUrl: photo,
+        tags,
+        updatedAt: safeStr(o.updatedAt, 40) || new Date().toISOString()
+      };
+    });
+
+  // 7) Whitelist estrita de preferências (anti-Prototype Pollution)
   const rawPrefs = payload.preferences && typeof payload.preferences === 'object' ? payload.preferences : {};
   const cleanFeatures = { ...DEFAULT_FEATURES };
   if (rawPrefs.features && typeof rawPrefs.features === 'object') {
@@ -192,7 +232,7 @@ export function validateAndSanitizeBackup(payload) {
   };
 
   return {
-    sanitized: { turrets, tools, history, presets, audit, preferences },
+    sanitized: { turrets, tools, history, presets, audit, operators, preferences },
     summary: {
       exportedAt: safeStr(payload.exportedAt, 40) || null,
       occupiedTurrets: turrets.filter((t) => Boolean(t.toolId)).length,

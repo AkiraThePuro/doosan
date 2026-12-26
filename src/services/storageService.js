@@ -53,17 +53,22 @@ export const storageService = {
       this.savePreferences({ ...prefs, catalogVersion: CATALOG_SCHEMA_VERSION });
       logger.info(`Catálogo padrão carregado (${seededTools.length} ferramentas).`);
     } else if ((prefs.catalogVersion || 1) < CATALOG_SCHEMA_VERSION) {
-      const existingIds = new Set(tools.map((t) => t.id));
-      const newTools = DEFAULT_TOOLS.filter((t) => !existingIds.has(t.id)).map((t) => ({
-        ...t,
-        isDefault: true
-      }));
-      if (newTools.length > 0) {
-        await idbDriver.putMany('tools', newTools);
-        tools = await this.getTools();
-        logger.info(`Catálogo atualizado automaticamente (+${newTools.length} ferramentas).`);
+      // [LÓGICA]: Atualiza catálogo padrão removendo itens antigos não montados e mantendo customizados
+      const currentTurrets = await this.getTurrets();
+      const mountedIds = new Set(currentTurrets.map((t) => t.toolId).filter(Boolean));
+      const newDefaultIds = new Set(DEFAULT_TOOLS.map((t) => t.id));
+
+      for (const oldTool of tools) {
+        if (oldTool.isDefault && !newDefaultIds.has(oldTool.id) && !mountedIds.has(oldTool.id)) {
+          await idbDriver.deleteKey('tools', oldTool.id);
+        }
       }
+
+      const seededDefaults = DEFAULT_TOOLS.map((t) => ({ ...t, isDefault: true }));
+      await idbDriver.putMany('tools', seededDefaults);
+      tools = await this.getTools();
       this.savePreferences({ ...prefs, catalogVersion: CATALOG_SCHEMA_VERSION });
+      logger.info(`Catálogo atualizado para versão ${CATALOG_SCHEMA_VERSION} (${tools.length} ferramentas).`);
     }
 
     // Cria torres iniciais apenas no 1º acesso (respeita torres adicionadas ou excluídas pelo operador)

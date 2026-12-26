@@ -190,13 +190,20 @@ export function renderOwnerPanel(container, state, handlers) {
     }
 
     <section class="panel-card panel-card--wide">
-      <h2 class="panel-card__title">5. ${escapeHtml(APP_CONTENT.companyName)} • Código Aberto, Segurança &amp; Instalação</h2>
+      <h2 class="panel-card__title">5. ${escapeHtml(APP_CONTENT.companyName)} • Código Aberto e Segurança</h2>
       <div class="company-banner">
-        <img
-          src="${companyLogoSrc}"
-          alt="${escapeHtml(APP_CONTENT.companyName)} — ${escapeHtml(APP_CONTENT.companyTagline)}"
-          class="company-banner__logo"
-        />
+        <div class="company-banner__brand">
+          <img
+            src="./icons/perto-icon.png"
+            alt="Perto"
+            class="company-banner__icon"
+          />
+          <img
+            src="${companyLogoSrc}"
+            alt="${escapeHtml(APP_CONTENT.companyName)} — ${escapeHtml(APP_CONTENT.companyTagline)}"
+            class="company-banner__logo"
+          />
+        </div>
         <span class="company-banner__meta">Uso Corporativo Interno • Centro de Usinagem Doosan</span>
       </div>
       <div class="security-badge-row">
@@ -209,17 +216,6 @@ export function renderOwnerPanel(container, state, handlers) {
         ${openSource.securityFacts.map((fact) => `<li>${escapeHtml(fact)}</li>`).join('')}
       </ul>
       <div class="list-stack">
-        ${
-          pwa.canShowInstallButton
-            ? `<button type="button" class="btn btn--primary btn--block" data-action="install-pwa-panel">
-                ${iconSvg('phone')}
-                <span>Instalar App neste Celular / Tablet</span>
-              </button>`
-            : `<button type="button" class="btn btn--secondary btn--block" data-action="show-install-help">
-                ${iconSvg('phone')}
-                <span>Como instalar no Celular ou Tablet</span>
-              </button>`
-        }
         ${
           hasRepoUrl
             ? `<a class="btn btn--secondary btn--block" href="${escapeHtml(openSource.repoUrl)}" target="_blank" rel="noopener noreferrer">

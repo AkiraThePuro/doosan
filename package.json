@@ -1,6 +1,6 @@
 {
   "name": "doosan-tool-manager",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Aplicativo PWA Mobile-First e Offline-First para gestão das 50 torres (T1–T50) da máquina CNC Doosan.",

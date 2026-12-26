@@ -23,9 +23,6 @@ export const DEFAULT_FEATURES = {
   // [EDITE AQUI]: Exibe campo de corretor/offset (H/D) e observações da torre
   enableOffsetFields: true,
 
-  // [EDITE AQUI]: Exibe botão discreto "Instalar" no topo quando o navegador permitir PWA
-  enableInstallPrompt: true,
-
   // [EDITE AQUI]: Exibe visualizador de logs/erros no Painel de Controle do Dono
   enableDiagnosticsLogs: true
 };
@@ -61,11 +58,6 @@ export const FEATURE_METADATA = [
     key: 'enableOffsetFields',
     title: 'Campos de Corretor (H/D) e Notas',
     description: 'Exibe campos extras de corretor e observações da oficina.'
-  },
-  {
-    key: 'enableInstallPrompt',
-    title: 'Botão Instalar no Celular (PWA)',
-    description: 'Mostra atalho discreto para instalar o app na tela inicial.'
   },
   {
     key: 'enableDiagnosticsLogs',

@@ -41,10 +41,16 @@ const status = {
 };
 
 function normalizeServerUrl(raw) {
-  const s = String(raw || '').trim().replace(/\/+$/, '');
+  let s = String(raw || '').trim().replace(/\/+$/, '');
   if (!s) return '';
-  if (/^https?:\/\//i.test(s)) return s;
-  return `http://${s}`;
+  if (!/^https?:\/\//i.test(s)) s = `http://${s}`;
+  try {
+    const u = new URL(s);
+    if (!u.port) u.port = '3840';
+    return u.origin;
+  } catch {
+    return s;
+  }
 }
 
 function loadIdList(key) {
@@ -222,6 +228,35 @@ export const mmSyncService = {
         this.setServerUrl(res.url);
         await this.syncNow();
         return { ok: true, url: res.url };
+      }
+    }
+
+    // Varredura universal em qualquer rede Wi-Fi/Ethernet da fábrica
+    const prefixes = ['192.168.0', '192.168.1', '192.168.15', '10.0.0', '10.0.1'];
+    const probeFast = async (url) => {
+      const c = new AbortController();
+      const t = setTimeout(() => c.abort(), 420);
+      try {
+        const r = await fetch(`${url}/api/health`, { signal: c.signal });
+        clearTimeout(t);
+        const j = await r.json().catch(() => ({}));
+        return j?.ok && j?.app === 'MetalMaker-MM' ? url : null;
+      } catch {
+        clearTimeout(t);
+        return null;
+      }
+    };
+
+    for (const prefix of prefixes) {
+      const ips = [];
+      for (let i = 1; i <= 254; i += 1) ips.push(`http://${prefix}.${i}:3840`);
+      for (let i = 0; i < ips.length; i += 32) {
+        const hit = (await Promise.all(ips.slice(i, i + 32).map(probeFast))).find(Boolean);
+        if (hit) {
+          this.setServerUrl(hit);
+          await this.syncNow();
+          return { ok: true, url: hit };
+        }
       }
     }
     return { ok: false, error: 'M&M não encontrado automaticamente. Informe o IP do PC do Líder.' };

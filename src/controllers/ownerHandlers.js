@@ -160,6 +160,7 @@ export function createOwnerHandlers({
         actor: `${profile.name} (Mat. ${profile.matricula})`
       });
       renderAll();
+      mmSyncService.syncNow();
       showToast(`Bem-vindo, ${profile.name}!`, 'success');
       return true;
     },
@@ -178,6 +179,7 @@ export function createOwnerHandlers({
         });
       }
       renderAll();
+      mmSyncService.syncNow();
       renderOperatorGate(state, getAllHandlers());
     },
 
@@ -294,6 +296,7 @@ export function createOwnerHandlers({
         details: `Cobertura por ${subName || `Mat. ${cleanMat}`} no lugar de ${state.operator?.name || 'Principal'} (Mat. ${state.operator?.matricula || '—'})`
       });
       renderAll();
+      mmSyncService.syncNow();
       showToast(`Modo Virada ativado! Cronômetro de 1 hora iniciado.`, 'info');
     },
 
@@ -322,6 +325,7 @@ export function createOwnerHandlers({
         details: `Duração total: ${metrics?.formattedElapsed || '00:00:00'}${metrics?.exceeded ? ' (EXCEDEU 1 HORA)' : ''}`
       });
       renderAll();
+      mmSyncService.syncNow();
       showToast('Modo Virada encerrado. Interface restaurada!', 'success');
     },
 

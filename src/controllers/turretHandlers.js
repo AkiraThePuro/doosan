@@ -5,6 +5,7 @@
 
 import { createDefaultTurret, storageService } from '../services/storageService.js';
 import { leadershipService } from '../services/leadershipService.js';
+import { mmSyncService } from '../services/mmSyncService.js';
 import { operatorService } from '../services/operatorService.js';
 import { createInitialWear, getTurretWear } from '../services/toolWearService.js';
 import { logger } from '../services/loggerService.js';
@@ -195,6 +196,7 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
         });
 
         renderAll();
+        mmSyncService.syncNow();
         showToast(`${updated.code} atualizada com sucesso!`, 'success');
         return true;
       } catch (err) {

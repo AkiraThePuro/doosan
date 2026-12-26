@@ -40,7 +40,20 @@ const status = {
   }
 };
 
+function decodeMmCode(raw) {
+  const clean = String(raw || '').trim().toUpperCase();
+  const m = clean.match(/^(?:MM-)?([0-9A-Z]{4})-?([0-9A-Z]{3})(?::(\d{1,5}))?$/);
+  if (!m) return '';
+  const num = parseInt(m[1] + m[2], 36);
+  if (!Number.isFinite(num) || num < 0 || num > 0xffffffff) return '';
+  const ip = [(num >>> 24) & 255, (num >>> 16) & 255, (num >>> 8) & 255, num & 255].join('.');
+  const port = m[3] || '3840';
+  return `http://${ip}:${port}`;
+}
+
 function normalizeServerUrl(raw) {
+  const decoded = decodeMmCode(raw);
+  if (decoded) return decoded;
   let s = String(raw || '').trim().replace(/\/+$/, '');
   if (!s) return '';
   if (!/^https?:\/\//i.test(s)) s = `http://${s}`;

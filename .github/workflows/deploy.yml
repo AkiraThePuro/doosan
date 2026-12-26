@@ -1,0 +1,77 @@
+# ============================================================================
+# DEPLOY AUTOMÁTICO E VERIFICÁVEL NO GITHUB PAGES (OPEN SOURCE)
+# [LÓGICA]: Compila o código-fonte aberto e publica o PWA no GitHub Pages.
+# Funciona tanto na raiz do repositório quanto dentro de doosan-app/.
+# ============================================================================
+
+name: Deploy Doosan T1-T50 (GitHub Pages)
+
+on:
+  push:
+    branches: ['main', 'master']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código-fonte aberto
+        uses: actions/checkout@v4
+
+      - name: Detectar pasta do projeto
+        run: |
+          if [ -f "package.json" ]; then
+            echo "APP_DIR=." >> "$GITHUB_ENV"
+          elif [ -f "doosan-app/package.json" ]; then
+            echo "APP_DIR=doosan-app" >> "$GITHUB_ENV"
+          else
+            echo "Erro: package.json não encontrado."
+            ls -la
+            exit 1
+          fi
+
+      - name: Configurar Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Instalar e gerar build estático (dist/)
+        run: |
+          cd "$APP_DIR"
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+          npm run build
+          if [ "$APP_DIR" != "." ]; then
+            rm -rf dist_pages
+            cp -r dist ../dist_pages
+          else
+            cp -r dist dist_pages
+          fi
+
+      - name: Preparar artefato para GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: 'dist_pages'
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Publicar PWA no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

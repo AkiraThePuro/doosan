@@ -1,0 +1,18 @@
+# Dependências e saída de build web (geradas automaticamente)
+node_modules/
+dist/
+
+# Artefatos temporários do Android/Gradle (o projeto android/ permanece versionado)
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+release-apk/
+
+# Arquivos temporários de sistema operacional / editor
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*

@@ -1,0 +1,285 @@
+// ============================================================================
+// PAINEL DE CONTROLE DO DONO (CONFIGURAÇÕES EM TEMPO REAL)
+// [LÓGICA]: Editor de tema/cores, Backup JSON 1-clique com confirmação prévia,
+// restaurar catálogo padrão, status PWA/Offline, feature flags e logs.
+// ============================================================================
+
+import { APP_CONTENT } from '../config/content.js';
+import { FEATURE_METADATA } from '../config/features.js';
+import { escapeHtml, formatBytes, formatDateTime, sanitizeCssColor } from '../utils/helpers.js';
+import { iconSvg } from './icons.js';
+
+const ALLOWED_LOG_LEVELS = new Set(['info', 'warn', 'error']);
+
+export function renderOwnerPanel(container, state, handlers) {
+  const { themeMode, customTheme, features } = state.preferences;
+  const stats = state.storageStats || {
+    engine: 'IndexedDB',
+    isPersisted: false,
+    occupiedTurrets: 0,
+    totalTurrets: APP_CONTENT.totalTurrets,
+    totalTools: state.tools.length,
+    totalHistory: state.history.length,
+    usageBytes: 0
+  };
+  const pwa = state.pwa || { isOnline: true, isStandalone: false, swActive: false };
+  const currentPrimary = sanitizeCssColor(
+    customTheme.primary,
+    themeMode === 'light' ? '#ea580c' : APP_CONTENT.defaultAccentColor
+  );
+  const logs = state.logs || [];
+  const openSource = APP_CONTENT.openSource;
+  const hasRepoUrl = typeof openSource.repoUrl === 'string' && /^https:\/\//i.test(openSource.repoUrl);
+
+  container.innerHTML = `
+    <div class="tablet-split tablet-split--dashboard">
+    <section class="panel-card">
+      <h2 class="panel-card__title">1. Aparência e Cores</h2>
+      <div class="form-row form-row--spaced">
+        <button
+          type="button"
+          class="btn ${themeMode === 'dark' ? 'btn--primary' : 'btn--secondary'}"
+          data-theme-mode="dark"
+        >${iconSvg('moon')} Escuro</button>
+        <button
+          type="button"
+          class="btn ${themeMode === 'light' ? 'btn--primary' : 'btn--secondary'}"
+          data-theme-mode="light"
+        >${iconSvg('sun')} Claro</button>
+      </div>
+
+      <div class="form-label form-label--spaced">Cor de Destaque Rápida</div>
+      <div class="preset-row">
+        ${APP_CONTENT.accentPresets
+          .map((preset) => {
+            const safePrimary = sanitizeCssColor(preset.primary, APP_CONTENT.defaultAccentColor);
+            const safeHover = sanitizeCssColor(preset.hover, safePrimary);
+            return `
+              <button
+                type="button"
+                class="preset-swatch"
+                style="background:${escapeHtml(safePrimary)}"
+                data-accent-primary="${escapeHtml(safePrimary)}"
+                data-accent-hover="${escapeHtml(safeHover)}"
+                title="${escapeHtml(preset.name)}"
+                aria-label="${escapeHtml(preset.name)}"
+              ></button>`;
+          })
+          .join('')}
+        <label class="preset-swatch preset-swatch--picker" title="Escolher cor livre">
+          <input
+            type="color"
+            id="custom-primary-picker"
+            class="preset-swatch__input"
+            value="${escapeHtml(currentPrimary)}"
+            aria-label="Escolher cor de destaque personalizada"
+          />
+        </label>
+      </div>
+
+      <button type="button" class="btn btn--secondary btn--block" data-action="reset-theme">
+        ${escapeHtml(APP_CONTENT.labels.resetThemeBtn)}
+      </button>
+    </section>
+
+    <section class="panel-card">
+      <h2 class="panel-card__title">2. Dados, Backup 1-Clique e PWA</h2>
+      <div class="stat-grid">
+        <div class="stat-box">
+          <div class="stat-box__label">Motor Local</div>
+          <div class="stat-box__value stat-box__value--sm">${escapeHtml(stats.engine)}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-box__label">Uso / Proteção</div>
+          <div class="stat-box__value stat-box__value--sm">${escapeHtml(formatBytes(stats.usageBytes))} • ${stats.isPersisted ? 'Persistente' : 'Padrão'}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-box__label">Torres Ocupadas</div>
+          <div class="stat-box__value">${stats.occupiedTurrets}/${stats.totalTurrets}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-box__label">PWA / Offline</div>
+          <div class="stat-box__value stat-box__value--sm">${pwa.isOnline ? 'Online' : 'Offline'} • ${pwa.isStandalone ? 'Instalado' : pwa.swActive ? 'Cache Ativo' : 'Navegador'}</div>
+        </div>
+      </div>
+
+      <div class="list-stack">
+        <button type="button" class="btn btn--primary btn--block" data-action="export-backup">
+          ${iconSvg('download')}
+          <span>${escapeHtml(APP_CONTENT.labels.exportBackupBtn)}</span>
+        </button>
+
+        <label class="btn btn--secondary btn--block">
+          ${iconSvg('upload')}
+          <span>${escapeHtml(APP_CONTENT.labels.importBackupBtn)}</span>
+          <input type="file" id="import-backup-input" accept="application/json,.json" class="sr-only" />
+        </label>
+
+        <button type="button" class="btn btn--secondary btn--block" data-action="restore-default-tools">
+          ${iconSvg('wrench')}
+          <span>${escapeHtml(APP_CONTENT.labels.restoreDefaultToolsBtn)}</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn btn--secondary btn--block"
+          data-action="clear-cache"
+          ${pwa.isOnline ? '' : 'disabled'}
+        >
+          ${escapeHtml(APP_CONTENT.labels.clearCacheBtn)}${pwa.isOnline ? '' : ' (Requer Internet)'}
+        </button>
+      </div>
+    </section>
+
+    <section class="panel-card">
+      <h2 class="panel-card__title">3. Funcionalidades (Liga / Desliga)</h2>
+      <div class="list-stack">
+        ${FEATURE_METADATA.map(
+          (feat) => `
+          <div class="list-item">
+            <div class="list-item__info">
+              <div class="list-item__title">${escapeHtml(feat.title)}</div>
+              <div class="list-item__sub">${escapeHtml(feat.description)}</div>
+            </div>
+            <label class="switch-wrap" aria-label="${escapeHtml(feat.title)}">
+              <span class="switch">
+                <input
+                  type="checkbox"
+                  data-feature-key="${escapeHtml(feat.key)}"
+                  ${features[feat.key] ? 'checked' : ''}
+                />
+                <span class="switch__slider"></span>
+              </span>
+            </label>
+          </div>`
+        ).join('')}
+      </div>
+    </section>
+
+    ${
+      features.enableDiagnosticsLogs
+        ? `<section class="panel-card">
+            <div class="panel-card__title">
+              <span>4. Logs e Diagnóstico (${logs.length})</span>
+              <div class="log-actions">
+                <button type="button" class="btn btn--secondary btn--sm" data-action="export-logs">
+                  ${escapeHtml(APP_CONTENT.labels.exportLogsBtn)}
+                </button>
+                <button type="button" class="btn btn--secondary btn--sm" data-action="clear-logs">Limpar</button>
+              </div>
+            </div>
+            <div class="log-box">
+              ${
+                logs.length === 0
+                  ? '<div>Sem eventos registrados.</div>'
+                  : logs
+                      .map((entry) => {
+                        const safeLevel = ALLOWED_LOG_LEVELS.has(entry.level) ? entry.level : 'info';
+                        return `
+                          <div class="log-line log-line--${safeLevel}">
+                            [${escapeHtml(formatDateTime(entry.timestamp))}] <strong>${safeLevel.toUpperCase()}</strong>: ${escapeHtml(entry.message)}
+                            ${entry.details ? ` — ${escapeHtml(entry.details)}` : ''}
+                          </div>`;
+                      })
+                      .join('')
+              }
+            </div>
+          </section>`
+        : ''
+    }
+
+    <section class="panel-card panel-card--wide">
+      <h2 class="panel-card__title">5. Código Aberto, Segurança &amp; Instalação (Celular / Tablet)</h2>
+      <div class="security-badge-row">
+        <span class="badge badge--ok">${escapeHtml(openSource.license)}</span>
+        <span class="badge badge--ok">Zero Dependências</span>
+        <span class="badge badge--ok">100% Offline</span>
+        <span class="badge badge--ok">Celular &amp; Tablet</span>
+      </div>
+      <ul class="security-list">
+        ${openSource.securityFacts.map((fact) => `<li>${escapeHtml(fact)}</li>`).join('')}
+      </ul>
+      <div class="list-stack">
+        ${
+          pwa.canShowInstallButton
+            ? `<button type="button" class="btn btn--primary btn--block" data-action="install-pwa-panel">
+                ${iconSvg('phone')}
+                <span>Instalar App neste Celular / Tablet</span>
+              </button>`
+            : `<button type="button" class="btn btn--secondary btn--block" data-action="show-install-help">
+                ${iconSvg('phone')}
+                <span>Como instalar no Celular ou Tablet</span>
+              </button>`
+        }
+        ${
+          hasRepoUrl
+            ? `<a class="btn btn--secondary btn--block" href="${escapeHtml(openSource.repoUrl)}" target="_blank" rel="noopener noreferrer">
+                Ver Código-Fonte Público (Auditoria Open Source)
+              </a>`
+            : `<p class="form-hint">Para exibir o botão direto do GitHub aqui, cole o link do repositório em <strong>src/config/content.js</strong> (campo <code>openSource.repoUrl</code>).</p>`
+        }
+      </div>
+    </section>
+    </div>
+  `;
+
+  container.querySelectorAll('[data-theme-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onSetThemeMode(btn.dataset.themeMode));
+  });
+
+  container.querySelectorAll('[data-accent-primary]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      handlers.onSetCustomAccent(btn.dataset.accentPrimary, btn.dataset.accentHover);
+    });
+  });
+
+  container.querySelector('#custom-primary-picker')?.addEventListener('change', (e) => {
+    handlers.onSetCustomAccent(e.target.value, '');
+  });
+
+  container.querySelector('[data-action="reset-theme"]')?.addEventListener('click', () => {
+    handlers.onResetTheme();
+  });
+
+  container.querySelector('[data-action="export-backup"]')?.addEventListener('click', () => {
+    handlers.onExportBackup();
+  });
+
+  container.querySelector('#import-backup-input')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      await handlers.onImportBackup(file);
+      e.target.value = '';
+    }
+  });
+
+  container.querySelector('[data-action="restore-default-tools"]')?.addEventListener('click', () => {
+    handlers.onRestoreDefaultTools();
+  });
+
+  container.querySelector('[data-action="clear-cache"]')?.addEventListener('click', () => {
+    handlers.onClearCache();
+  });
+
+  container.querySelectorAll('[data-feature-key]').forEach((input) => {
+    input.addEventListener('change', () => {
+      handlers.onToggleFeature(input.dataset.featureKey, input.checked);
+    });
+  });
+
+  container.querySelector('[data-action="export-logs"]')?.addEventListener('click', () => {
+    handlers.onExportLogs();
+  });
+
+  container.querySelector('[data-action="clear-logs"]')?.addEventListener('click', () => {
+    handlers.onClearLogs();
+  });
+
+  container.querySelector('[data-action="install-pwa-panel"]')?.addEventListener('click', () => {
+    handlers.onInstallPwa();
+  });
+
+  container.querySelector('[data-action="show-install-help"]')?.addEventListener('click', () => {
+    handlers.onShowInstallHelp();
+  });
+}

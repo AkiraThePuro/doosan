@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- [CUIDADO]: viewport-fit=cover permite respeitar safe-area em celulares com notch/gestos -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <!-- [EDITE AQUI]: Título e descrição exibidos na aba do navegador e ao salvar no celular -->
+    <title>Doosan T1–T50 | Controle de Ferramentas</title>
+    <meta
+      name="description"
+      content="Controle visual offline das 50 torres (T1 a T50) da máquina CNC Doosan."
+    />
+
+    <!-- Configurações PWA (Android & iOS) -->
+    <meta name="theme-color" content="#181d25" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Doosan T1–T50" />
+
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+
+    <!-- [LÓGICA]: Script externo mínimo (compatível com CSP) para aplicar tema antes do 1º paint -->
+    <script src="./theme-init.js"></script>
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header id="app-header" class="app-header"></header>
+      <div id="status-banner" class="status-banner" aria-live="polite"></div>
+      <main id="app-main" class="app-main" role="main"></main>
+      <nav id="app-nav" class="bottom-nav" aria-label="Navegação principal"></nav>
+    </div>
+
+    <!-- Container para modais/bottom-sheets e notificações toast -->
+    <div id="modal-root" aria-live="polite"></div>
+    <div id="toast-root" class="toast-root" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

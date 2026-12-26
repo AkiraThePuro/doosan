@@ -1,0 +1,11 @@
+{
+  "appId": "com.doosan.toolmanager",
+  "appName": "Doosan T1-T50",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0f1217",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

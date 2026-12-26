@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Doosan T1-T50</string>
+    <string name="title_activity_main">Doosan T1-T50</string>
+    <string name="package_name">com.doosan.toolmanager</string>
+    <string name="custom_url_scheme">com.doosan.toolmanager</string>
+</resources>

@@ -1,0 +1,253 @@
+/* ==========================================================================
+   ESTILOS DAS 50 TORRES (T1–T50), BUSCA E FILTROS RÁPIDOS
+   [LÓGICA]: Alto contraste para leitura rápida no chão de fábrica.
+   ========================================================================== */
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: var(--space-md);
+}
+
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-box--spaced {
+  margin-bottom: 12px;
+}
+
+.search-box__icon {
+  position: absolute;
+  left: 12px;
+  color: var(--color-text-muted);
+  pointer-events: none;
+  display: inline-flex;
+}
+
+.search-box input {
+  padding-left: 42px;
+  padding-right: 46px;
+  background: var(--color-surface);
+}
+
+/* [CUIDADO]: Alvo mínimo de toque 44x44px para limpar busca facilmente */
+.search-box__clear {
+  position: absolute;
+  right: 0;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  color: var(--color-text-muted);
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chip-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.chip-scroll--spaced {
+  margin-bottom: 12px;
+}
+
+.chip-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.chip {
+  min-height: var(--touch-min);
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip--active {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+/* Grade Mobile-First (2 col) -> Tablet Retrato (4) -> Tablet Paisagem (5) -> Monitor (6) */
+.turret-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 560px) {
+  .turret-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .turret-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .search-box {
+    flex: 1;
+    max-width: 440px;
+  }
+  .turret-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1320px) {
+  .turret-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.turret-grid--list {
+  grid-template-columns: 1fr;
+}
+
+.turret-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  padding: 12px;
+  gap: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--turret-accent, var(--color-status-empty));
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  min-height: 108px;
+  justify-content: space-between;
+}
+
+/* [LÓGICA]: Torre vazia sem opacity baixa para manter contraste WCAG sob luz forte */
+.turret-card--empty {
+  background: var(--color-bg);
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+.turret-card:hover {
+  background: var(--color-surface-elevated);
+}
+
+.turret-grid--list .turret-card {
+  flex-direction: row;
+  align-items: center;
+  min-height: 64px;
+  gap: 12px;
+}
+
+.turret-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.turret-grid--list .turret-card__top {
+  width: auto;
+  flex-shrink: 0;
+}
+
+.turret-code {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--color-text);
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.turret-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.turret-card__tool {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--color-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.turret-card--empty .turret-card__tool {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.turret-card__meta {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Badges de status */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.badge--ok {
+  color: var(--color-status-ok);
+  background: var(--color-status-ok-bg);
+}
+
+.badge--warn {
+  color: var(--color-status-warn);
+  background: var(--color-status-warn-bg);
+}
+
+.badge--danger {
+  color: var(--color-status-danger);
+  background: var(--color-status-danger-bg);
+}
+
+.badge--empty {
+  color: var(--color-status-empty);
+  background: var(--color-status-empty-bg);
+}

@@ -1,0 +1,70 @@
+{
+  "id": "./",
+  "name": "Doosan T1–T50 | Controle de Ferramentas",
+  "short_name": "Doosan T1-50",
+  "description": "Aplicativo open source e offline para controle das 50 torres (T1 a T50) da máquina CNC Doosan em celulares e tablets.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#0f1217",
+  "theme_color": "#181d25",
+  "lang": "pt-BR",
+  "categories": ["productivity", "utilities", "business"],
+  "shortcuts": [
+    {
+      "name": "Torres T1–T50",
+      "short_name": "Torres",
+      "description": "Abrir painel principal das 50 torres da Doosan",
+      "url": "./#turrets",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Catálogo de Ferramentas",
+      "short_name": "Catálogo",
+      "description": "Consultar ou cadastrar ferramentas CNC",
+      "url": "./#catalog",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Backup e Controle",
+      "short_name": "Controle",
+      "description": "Exportar backup JSON e ver código aberto",
+      "url": "./#owner",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

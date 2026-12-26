@@ -1,0 +1,257 @@
+// ============================================================================
+// CAMADA DE DADOS DESACOPLADA — STORAGE SERVICE (LOCAL-FIRST)
+// [LÓGICA]: Interface única de dados do aplicativo. Para conectar nuvem no
+// futuro (ex: Supabase/Firebase), basta adaptar somente este serviço.
+// ============================================================================
+
+import { APP_CONTENT } from '../config/content.js';
+import { DEFAULT_FEATURES } from '../config/features.js';
+import { DEFAULT_TOOLS } from '../config/defaultTools.js';
+import { idbDriver } from './idbDriver.js';
+import { validateAndSanitizeBackup } from './backupValidator.js';
+import { logger } from './loggerService.js';
+
+const PREFS_KEY = 'doosan_prefs_v1';
+const SYNC_CHANNEL_NAME = 'doosan-data-sync';
+
+let syncChannel = null;
+let isPersistedStorage = false;
+
+function notifyOtherTabs() {
+  try {
+    syncChannel?.postMessage({ type: 'data-changed', at: Date.now() });
+  } catch {
+    // Ignora caso BroadcastChannel não esteja disponível
+  }
+}
+
+export function createDefaultTurret(id) {
+  return {
+    id,
+    code: `${APP_CONTENT.turretPrefix}${id}`,
+    toolId: null,
+    customSpec: '',
+    offsetInfo: `H${String(id).padStart(2, '0')} / D${String(id).padStart(2, '0')}`,
+    status: 'empty',
+    notes: '',
+    updatedAt: null
+  };
+}
+
+export const storageService = {
+  // [LÓGICA]: Inicializa banco, completa torres faltantes (1..totalTurrets) e limpa órfãos
+  async init() {
+    await idbDriver.init();
+
+    // Garante catálogo inicial se vazio
+    let tools = await this.getTools();
+    if (tools.length === 0) {
+      const seededTools = DEFAULT_TOOLS.map((tool) => ({ ...tool, isDefault: true }));
+      await idbDriver.putMany('tools', seededTools);
+      tools = seededTools;
+      logger.info(`Catálogo padrão carregado (${seededTools.length} ferramentas).`);
+    }
+
+    // Garante todas as torres 1..totalTurrets incrementalmente e reconcilia toolId órfãos
+    const toolIds = new Set(tools.map((t) => t.id));
+    const existingTurrets = await this.getTurrets();
+    const existingMap = new Map(existingTurrets.map((t) => [t.id, t]));
+    const toPersist = [];
+
+    for (let i = 1; i <= APP_CONTENT.totalTurrets; i += 1) {
+      const current = existingMap.get(i);
+      if (!current) {
+        toPersist.push(createDefaultTurret(i));
+      } else if (current.toolId && !toolIds.has(current.toolId)) {
+        toPersist.push({ ...current, toolId: null, status: 'empty' });
+      }
+    }
+
+    if (toPersist.length > 0) {
+      await idbDriver.putMany('turrets', toPersist);
+      logger.info('Torres sincronizadas.', `${toPersist.length} registro(s) ajustado(s)`);
+    }
+
+    // Solicita armazenamento persistente (sem bloquear boot)
+    if (navigator.storage?.persisted) {
+      try {
+        const already = await navigator.storage.persisted();
+        isPersistedStorage = already || (await navigator.storage.persist?.()) || false;
+      } catch {
+        isPersistedStorage = false;
+      }
+    }
+  },
+
+  // [LÓGICA]: Sincronismo leve entre múltiplas abas abertas no mesmo dispositivo
+  onExternalSync(callback) {
+    if (!('BroadcastChannel' in window)) return;
+    syncChannel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    syncChannel.onmessage = (event) => {
+      if (event.data?.type === 'data-changed') callback();
+    };
+  },
+
+  async getTurrets() {
+    const items = await idbDriver.getAll('turrets');
+    return items.sort((a, b) => a.id - b.id);
+  },
+
+  async saveTurret(turret) {
+    await idbDriver.putMany('turrets', [turret]);
+    notifyOtherTabs();
+  },
+
+  async saveTurrets(turrets) {
+    await idbDriver.putMany('turrets', turrets);
+    notifyOtherTabs();
+  },
+
+  async getTools() {
+    const items = await idbDriver.getAll('tools');
+    return items.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
+  },
+
+  async saveTool(tool) {
+    await idbDriver.putMany('tools', [tool]);
+    notifyOtherTabs();
+  },
+
+  async deleteTool(toolId) {
+    await idbDriver.deleteKey('tools', toolId);
+    notifyOtherTabs();
+  },
+
+  // [LÓGICA]: Re-insere ferramentas padrão ausentes preservando todas as customizadas
+  async restoreDefaultTools() {
+    const existing = await this.getTools();
+    const existingIds = new Set(existing.map((t) => t.id));
+    const missing = DEFAULT_TOOLS.filter((t) => !existingIds.has(t.id)).map((t) => ({
+      ...t,
+      isDefault: true
+    }));
+    if (missing.length > 0) {
+      await idbDriver.putMany('tools', missing);
+      notifyOtherTabs();
+      logger.info('Catálogo padrão restaurado.', `${missing.length} ferramenta(s) adicionada(s)`);
+    }
+    return missing.length;
+  },
+
+  async getHistory() {
+    const items = await idbDriver.getAll('history');
+    return items.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+  },
+
+  async addHistory(entry) {
+    const record = {
+      id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      ...entry
+    };
+    await idbDriver.putAndTrimHistory(record, APP_CONTENT.maxHistoryItems);
+    return record;
+  },
+
+  async deleteHistoryEntry(id) {
+    if (!id) return;
+    await idbDriver.deleteKey('history', id);
+  },
+
+  async clearHistory() {
+    await idbDriver.clearStore('history');
+    notifyOtherTabs();
+  },
+
+  getPreferences() {
+    const defaults = {
+      themeMode: 'dark',
+      viewMode: 'grid',
+      customTheme: {},
+      features: { ...DEFAULT_FEATURES }
+    };
+    try {
+      const raw = localStorage.getItem(PREFS_KEY);
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw);
+      return {
+        ...defaults,
+        ...parsed,
+        features: { ...DEFAULT_FEATURES, ...(parsed.features || {}) },
+        customTheme: { ...(parsed.customTheme || {}) }
+      };
+    } catch {
+      return defaults;
+    }
+  },
+
+  savePreferences(prefs) {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch (err) {
+      logger.error('Erro ao salvar preferências locais', err.message);
+      throw new Error('Não foi possível salvar preferências no navegador.');
+    }
+  },
+
+  async exportBackup() {
+    const [turrets, toolsCatalog, history] = await Promise.all([
+      this.getTurrets(),
+      this.getTools(),
+      this.getHistory()
+    ]);
+    return {
+      schemaVersion: 1,
+      app: 'doosan-tool-manager',
+      totalTurrets: APP_CONTENT.totalTurrets,
+      exportedAt: new Date().toISOString(),
+      turrets,
+      toolsCatalog,
+      history,
+      preferences: this.getPreferences()
+    };
+  },
+
+  previewBackup(rawPayload) {
+    return validateAndSanitizeBackup(rawPayload);
+  },
+
+  async applyValidatedBackup(sanitized) {
+    await idbDriver.replaceAllAtomic(sanitized);
+    this.savePreferences(sanitized.preferences);
+    notifyOtherTabs();
+    logger.info('Backup JSON restaurado com segurança.', `${sanitized.turrets.length} torres`);
+  },
+
+  async getStorageStats() {
+    const [turrets, tools, history] = await Promise.all([
+      this.getTurrets(),
+      this.getTools(),
+      this.getHistory()
+    ]);
+    const toolIds = new Set(tools.map((t) => t.id));
+
+    let usageBytes = 0;
+    let quotaBytes = 0;
+    if (navigator.storage?.estimate) {
+      try {
+        const estimate = await navigator.storage.estimate();
+        usageBytes = estimate.usage || 0;
+        quotaBytes = estimate.quota || 0;
+      } catch {
+        // Ignora se navegador não informar estimativa
+      }
+    }
+
+    return {
+      engine: idbDriver.isFallback() ? 'LocalStorage (Reserva)' : 'IndexedDB (Local-First)',
+      isPersisted: isPersistedStorage,
+      occupiedTurrets: turrets.filter((t) => Boolean(t.toolId && toolIds.has(t.toolId))).length,
+      totalTurrets: turrets.length,
+      totalTools: tools.length,
+      totalHistory: history.length,
+      usageBytes,
+      quotaBytes
+    };
+  }
+};

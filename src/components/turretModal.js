@@ -207,7 +207,7 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
             wear
               ? `<div class="panel-card panel-card--compact">
                   <div class="panel-card__title panel-card__title--sm">
-                    <span>Contagem de Desgaste Realista</span>
+                    <span>Contagem de Desgaste</span>
                     <span class="badge ${wear.isExpired ? 'badge--danger' : wear.isNearLimit ? 'badge--warn' : 'badge--ok'}">
                       ${wear.usedCycles}/${wear.maxCycles} ciclos (${wear.pctRemaining}% restante)
                     </span>
@@ -240,7 +240,7 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
                             <input type="number" id="wear-used-input" min="0" max="99999" value="${wear.usedCycles}" />
                           </div>
                           <div class="form-group" style="margin-bottom:8px;">
-                            <label class="form-label" for="wear-max-input">Limite Real (Líder)</label>
+                            <label class="form-label" for="wear-max-input">Limite de Ciclos (Líder)</label>
                             <input type="number" id="wear-max-input" min="1" max="99999" value="${wear.maxCycles}" />
                           </div>
                         </div>

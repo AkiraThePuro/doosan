@@ -21,9 +21,13 @@ export function renderBottomNav(container, state, handlers) {
     return true;
   });
 
+  const unreadMsgs = (state.leaderMessages || []).filter((m) => !m.readAt).length;
+  const hasActiveExit = Boolean(state.activeExit);
+
   container.innerHTML = visibleTabs
     .map((tab) => {
       const isActive = state.activeTab === tab.id;
+      const showAlertBadge = tab.id === 'events' && (unreadMsgs > 0 || hasActiveExit);
       return `
         <button
           type="button"
@@ -32,7 +36,7 @@ export function renderBottomNav(container, state, handlers) {
           aria-current="${isActive ? 'page' : 'false'}"
         >
           ${iconSvg(tab.icon)}
-          <span>${escapeHtml(tab.label)}</span>
+          <span>${escapeHtml(tab.label)}${showAlertBadge ? (unreadMsgs > 0 ? ` (${unreadMsgs})` : ' •') : ''}</span>
         </button>
       `;
     })

@@ -26,7 +26,7 @@ export const APP_CONTENT = {
     { id: 'turrets', label: 'Torres', icon: 'grid' },
     { id: 'presets', label: 'Presets', icon: 'layers' },
     { id: 'catalog', label: 'Catálogo', icon: 'wrench' },
-    { id: 'history', label: 'Histórico', icon: 'clock' },
+    { id: 'events', label: 'Eventos', icon: 'clock' },
     { id: 'leadership', label: 'Liderança', icon: 'shield' },
     { id: 'owner', label: 'Controle', icon: 'sliders' }
   ],

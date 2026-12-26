@@ -9,6 +9,7 @@ import { storageService } from '../services/storageService.js';
 import { pwaService } from '../services/pwaService.js';
 import { leadershipService } from '../services/leadershipService.js';
 import { mmSyncService } from '../services/mmSyncService.js';
+import { eventsService } from '../services/eventsService.js';
 import { operatorService } from '../services/operatorService.js';
 import { formatDuration, viradaService } from '../services/viradaService.js';
 import { logger } from '../services/loggerService.js';
@@ -138,6 +139,70 @@ export function createOwnerHandlers({
       state.leader = leadershipService.getSession();
       renderAll();
       showToast(ok ? 'Perfis de Sistema sincronizados com o M&M!' : 'M&M sem resposta no momento.', ok ? 'success' : 'error');
+    },
+
+    onChangeEventsSubTab: (subTab) => {
+      state.eventsSubTab = subTab;
+      renderAll();
+    },
+
+    onStartExit: async ({ reason, customReason, notes }) => {
+      const actor = operatorService.getActiveActorLabel();
+      const mat = state.operator?.matricula || '';
+      const active = eventsService.startExit({
+        reason,
+        customReason,
+        notes,
+        operatorLabel: actor,
+        matricula: mat
+      });
+      state.activeExit = active;
+      await recordAudit({
+        category: 'security',
+        action: `Saída de máquina registrada (${active.reasonLabel})`,
+        target: active.reasonLabel,
+        details: active.notes || `Operador saiu da máquina (${actor}).`,
+        actor
+      });
+      renderAll();
+      mmSyncService.syncNow();
+      showToast(`Saída registrada: ${active.reasonLabel}`, 'info');
+    },
+
+    onEndExit: async () => {
+      const finished = eventsService.endExit();
+      if (!finished) return;
+      state.activeExit = null;
+      state.exitHistory = eventsService.getExitHistory();
+      await recordAudit({
+        category: 'security',
+        action: `Retorno à máquina (${finished.reasonLabel})`,
+        target: finished.reasonLabel,
+        details: `Ausência encerrada após ${formatDuration(finished.durationMs)}${finished.notes ? ` • ${finished.notes}` : ''}`,
+        actor: operatorService.getActiveActorLabel()
+      });
+      renderAll();
+      mmSyncService.syncNow();
+      showToast(`Retorno registrado (${formatDuration(finished.durationMs)})!`, 'success');
+    },
+
+    onAcknowledgeMessage: async (messageId) => {
+      const actor = operatorService.getActiveActorLabel();
+      const mat = state.operator?.matricula || '';
+      const acked = eventsService.acknowledgeMessage(messageId, { actor, matricula: mat });
+      state.leaderMessages = eventsService.getMessages();
+      if (acked) {
+        await recordAudit({
+          category: 'security',
+          action: acked.type === 'warning' ? 'Advertência confirmada (Ciente)' : 'Recado confirmado (Ciente)',
+          target: acked.title,
+          details: `Leitura confirmada por ${actor}.`,
+          actor
+        });
+      }
+      renderAll();
+      mmSyncService.syncNow();
+      showToast('Leitura confirmada e enviada ao M&M!', 'success');
     },
 
     onDisconnectMmServer: async () => {

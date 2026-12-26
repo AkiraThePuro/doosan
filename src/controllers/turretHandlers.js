@@ -6,6 +6,7 @@
 import { createDefaultTurret, storageService } from '../services/storageService.js';
 import { leadershipService } from '../services/leadershipService.js';
 import { mmSyncService } from '../services/mmSyncService.js';
+import { eventsService } from '../services/eventsService.js';
 import { operatorService } from '../services/operatorService.js';
 import { createInitialWear, getTurretWear } from '../services/toolWearService.js';
 import { logger } from '../services/loggerService.js';
@@ -16,6 +17,7 @@ import { updatePresetResults } from '../components/presetsView.js';
 import { openTurretModal } from '../components/turretModal.js';
 import { openAddTurretModal } from '../components/addTurretModal.js';
 import { openConfirmModal } from '../components/confirmModal.js';
+import { openMessageAlertModal } from '../components/messageAlertModal.js';
 
 export function createTurretHandlers({ state, modalRootEl, renderAll, persistPrefs, recordAudit, getAllHandlers }) {
   function getToolNameById(toolId) {
@@ -643,9 +645,26 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       }
     },
 
-    // [LÓGICA]: Executa sinal real da máquina física (M30) recebido via M&M Desktop
+    // [LÓGICA]: Executa sinais reais da máquina (M30) ou Recados/Advertências recebidos do M&M Desktop
     onApplyRemoteCncCommand: async (cmd) => {
-      if (!cmd || cmd.type !== 'increment_tool_wear') return;
+      if (!cmd) return;
+      if (cmd.type === 'leader_message' && cmd.message) {
+        const saved = eventsService.addIncomingMessage(cmd.message);
+        if (saved) {
+          state.leaderMessages = eventsService.getMessages();
+          await recordAudit({
+            category: 'security',
+            action: saved.type === 'warning' ? 'Advertência recebida do M&M' : 'Recado recebido do M&M',
+            target: saved.title,
+            details: `${saved.senderName}: ${saved.body.slice(0, 140)}`,
+            actor: saved.senderName
+          });
+          renderAll();
+          openMessageAlertModal(modalRootEl, saved, getAllHandlers());
+        }
+        return;
+      }
+      if (cmd.type !== 'increment_tool_wear') return;
       const rawCode = String(cmd.turretCode || '').trim().toUpperCase();
       let targetNum = null;
       if (/^T?\d{4}$/.test(rawCode)) {

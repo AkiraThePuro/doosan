@@ -406,3 +406,103 @@
 .msg-modal--notice { border-top: 5px solid #005ca9; }
 .event-msg--warning { border-left-color: var(--color-status-danger) !important; }
 .event-msg--notice { border-left-color: #005ca9 !important; }
+
+/* --- POP-UP CENTRALIZADO DE ALTA ATENÇÃO (RECADOS E ADVERTÊNCIAS M&M) --- */
+.popup-alert-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(5, 7, 11, 0.84);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: fadeIn 180ms ease both;
+}
+
+.popup-alert-card {
+  width: min(460px, 96vw);
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--color-surface);
+  border: 2px solid var(--color-border);
+  border-radius: 22px;
+  padding: 26px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
+  animation: popupPopIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.popup-alert-card--warning {
+  border-color: var(--color-status-danger);
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.22), 0 28px 70px rgba(0, 0, 0, 0.78);
+}
+
+.popup-alert-card--notice {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.18), 0 28px 70px rgba(0, 0, 0, 0.78);
+}
+
+.popup-alert-icon {
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.popup-alert-icon--warning {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+  border: 2px solid rgba(239, 68, 68, 0.55);
+}
+
+.popup-alert-icon--notice {
+  background: rgba(0, 92, 169, 0.25);
+  color: #38bdf8;
+  border: 2px solid rgba(56, 189, 248, 0.5);
+}
+
+.popup-alert-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.popup-alert-body {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  font-size: 15px;
+  line-height: 1.55;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.popup-alert-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.popup-alert-btn {
+  min-height: 50px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+@keyframes popupPopIn {
+  from { opacity: 0; transform: scale(0.9) translateY(14px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}

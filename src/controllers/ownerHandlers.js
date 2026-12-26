@@ -22,6 +22,7 @@ import {
   showToast
 } from '../utils/helpers.js';
 import { openConfirmModal } from '../components/confirmModal.js';
+import { openMessageAlertModal } from '../components/messageAlertModal.js';
 import { openLeadershipLoginModal } from '../components/leadershipLoginModal.js';
 import { openProfileModal } from '../components/profileModal.js';
 import { openViradaModal } from '../components/viradaModal.js';
@@ -203,6 +204,10 @@ export function createOwnerHandlers({
       renderAll();
       mmSyncService.syncNow();
       showToast('Leitura confirmada e enviada ao M&M!', 'success');
+      const nextUnread = eventsService.getUnreadMessages()[0];
+      if (nextUnread) {
+        setTimeout(() => openMessageAlertModal(modalRootEl, nextUnread, getAllHandlers()), 220);
+      }
     },
 
     onDisconnectMmServer: async () => {

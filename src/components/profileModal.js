@@ -97,7 +97,7 @@ export function openProfileModal(modalRoot, state, handlers) {
             <div id="profile-photo-preview">
               ${
                 photoDataUrl
-                  ? `<img src="${photoDataUrl}" alt="Foto do operador" class="op-avatar-img op-avatar-img--lg" />`
+                  ? `<img src="${escapeHtml(photoDataUrl)}" alt="Foto do operador" class="op-avatar-img op-avatar-img--lg" />`
                   : `<div class="op-avatar-fallback op-avatar-fallback--lg">${escapeHtml(initials)}</div>`
               }
             </div>

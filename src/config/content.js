@@ -27,7 +27,7 @@ export const APP_CONTENT = {
     { id: 'presets', label: 'Presets', icon: 'layers' },
     { id: 'catalog', label: 'Catálogo', icon: 'wrench' },
     { id: 'history', label: 'Histórico', icon: 'clock' },
-    { id: 'leadership', label: 'Liderança', icon: 'shield', leaderOnly: true },
+    { id: 'leadership', label: 'Liderança', icon: 'shield' },
     { id: 'owner', label: 'Controle', icon: 'sliders' }
   ],
 
@@ -99,8 +99,8 @@ export const APP_CONTENT = {
     securityFacts: [
       'Código-fonte 100% aberto, legível e auditável (Licença MIT).',
       'Zero dependências externas em produção (dependencies: {}).',
-      'Zero envio de dados pela internet — sem servidores, rastreadores ou telemetria.',
-      'Roda isolado na sandbox do navegador (sem acesso a arquivos, câmera ou rede interna).'
+      'Zero envio de dados para servidores externos na internet — sem rastreadores ou telemetria.',
+      'Sincronização opcional 100% local (Wi-Fi/LAN) exclusivamente com o PC MetalMaker (M&M) da fábrica.'
     ]
   }
 };

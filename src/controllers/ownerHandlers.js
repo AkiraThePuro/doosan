@@ -8,6 +8,7 @@ import { APP_CONTENT } from '../config/content.js';
 import { storageService } from '../services/storageService.js';
 import { pwaService } from '../services/pwaService.js';
 import { leadershipService } from '../services/leadershipService.js';
+import { mmSyncService } from '../services/mmSyncService.js';
 import { operatorService } from '../services/operatorService.js';
 import { formatDuration, viradaService } from '../services/viradaService.js';
 import { logger } from '../services/loggerService.js';
@@ -38,16 +39,13 @@ export function createOwnerHandlers({
 }) {
   return {
     onChangeTab: async (tabId) => {
-      if (tabId === 'leadership' && !state.leader) {
-        openLeadershipLoginModal(modalRootEl, getAllHandlers());
-        return;
-      }
       state.activeTab = tabId;
       state.animateNextTab = true;
       if (tabId === 'owner') {
         state.logs = logger.getAll();
         await refreshStorageStats();
       } else if (tabId === 'leadership') {
+        state.leader = leadershipService.getSession();
         state.auditLog = await storageService.getAuditLog();
       }
       renderAll();
@@ -55,7 +53,80 @@ export function createOwnerHandlers({
     },
 
     onOpenLeaderLogin: () => {
-      openLeadershipLoginModal(modalRootEl, getAllHandlers());
+      state.activeTab = 'leadership';
+      state.animateNextTab = true;
+      renderAll();
+      window.scrollTo(0, 0);
+    },
+
+    onLeaderLoginByProfile: async (profileId, pin) => {
+      const session = leadershipService.loginByProfile(profileId, pin);
+      if (!session) {
+        await recordAudit({
+          category: 'security',
+          action: 'Tentativa de PIN falhou no perfil de Liderança',
+          target: String(profileId || '(perfil)'),
+          details: 'PIN incorreto informado no seletor de perfis.',
+          actor: operatorService.getActiveActorLabel()
+        });
+        return false;
+      }
+
+      state.leader = session;
+      state.activeTab = 'leadership';
+      state.animateNextTab = true;
+      state.auditLog = await storageService.getAuditLog();
+      await recordAudit({
+        category: 'security',
+        action: 'Perfil desbloqueado no painel exclusivo',
+        target: session.displayName,
+        details: `${session.role} (${session.unit})`,
+        actor: session.displayName
+      });
+      renderAll();
+      showToast(`Perfil ativo: ${session.displayName}`, 'success');
+      return true;
+    },
+
+    onConnectMmServer: async (rawUrl) => {
+      if (!leadershipService.hasPermission('manageBackup')) {
+        showToast('Requer perfil Liderança ou TI para configurar a conexão com o M&M.', 'error');
+        return;
+      }
+      const res = await mmSyncService.testConnection(rawUrl);
+      if (!res.ok) {
+        showToast(`Não conectou ao M&M: ${res.error}`, 'error', { duration: 5000 });
+        return;
+      }
+      mmSyncService.setServerUrl(res.url);
+      await mmSyncService.syncNow();
+      state.mmSync = mmSyncService.getStatus();
+      state.leader = leadershipService.getSession();
+      await recordAudit({
+        category: 'program',
+        action: 'Conexão 24h com M&M (MetalMaker) ativada',
+        target: res.url,
+        details: 'Sincronização de perfis Netflix, auditoria e CNC ativada.'
+      });
+      renderAll();
+      showToast('Conectado ao MetalMaker (M&M) 24h com sucesso!', 'success');
+    },
+
+    onDisconnectMmServer: async () => {
+      if (!leadershipService.hasPermission('manageBackup')) {
+        showToast('Requer perfil Liderança ou TI para desconectar o M&M.', 'error');
+        return;
+      }
+      mmSyncService.setServerUrl('');
+      state.mmSync = mmSyncService.getStatus();
+      await recordAudit({
+        category: 'program',
+        action: 'Conexão com M&M desconectada',
+        target: 'Modo Local',
+        details: 'Aplicativo operando de forma autônoma offline.'
+      });
+      renderAll();
+      showToast('Desconectado do M&M. Operando localmente.', 'info');
     },
 
     onOperatorLogin: async ({ matricula, name }) => {
@@ -116,9 +187,16 @@ export function createOwnerHandlers({
 
     onSaveOperatorProfile: async (profile) => {
       try {
-        await storageService.saveOperator(profile);
+        const safePhoto =
+          typeof profile.photoDataUrl === 'string' &&
+          /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/i.test(profile.photoDataUrl) &&
+          profile.photoDataUrl.length < 180000
+            ? profile.photoDataUrl
+            : '';
+        const cleanProfile = { ...profile, photoDataUrl: safePhoto };
+        await storageService.saveOperator(cleanProfile);
         state.operators = await storageService.getOperators();
-        state.operator = operatorService.setSession(profile);
+        state.operator = operatorService.setSession(cleanProfile);
         await recordAudit({
           category: 'program',
           action: 'Perfil de operador atualizado',
@@ -135,10 +213,10 @@ export function createOwnerHandlers({
       }
     },
 
-    // [CUIDADO]: Atribuição e remoção de TAGS é exclusiva do Modo Liderança!
+    // [CUIDADO]: Atribuição e remoção de TAGS requer permissão manageTags!
     onAddOperatorTag: async (matricula, tag) => {
-      if (!leadershipService.isLeader()) {
-        showToast('Somente a Liderança pode adicionar tags.', 'error');
+      if (!leadershipService.hasPermission('manageTags')) {
+        showToast('Seu perfil não possui permissão para gerenciar tags.', 'error');
         return;
       }
       const cleanTag = String(tag || '').trim().slice(0, 32);
@@ -159,8 +237,8 @@ export function createOwnerHandlers({
     },
 
     onRemoveOperatorTag: async (matricula, tag) => {
-      if (!leadershipService.isLeader()) {
-        showToast('Somente a Liderança pode remover tags.', 'error');
+      if (!leadershipService.hasPermission('manageTags')) {
+        showToast('Seu perfil não possui permissão para remover tags.', 'error');
         return;
       }
       const op = (state.operators || []).find((o) => o.matricula === matricula);
@@ -255,7 +333,7 @@ export function createOwnerHandlers({
           action: 'Tentativa de login falhou no Modo Liderança',
           target: String(username || '(vazio)').slice(0, 40),
           details: 'Credenciais incorretas informadas no modal de liderança.',
-          actor: 'Operador'
+          actor: operatorService.getActiveActorLabel()
         });
         return false;
       }
@@ -279,21 +357,17 @@ export function createOwnerHandlers({
       const prev = leadershipService.logout();
       state.leader = null;
       resetPresetDraft();
-      if (state.activeTab === 'leadership') {
-        state.activeTab = 'turrets';
-        state.animateNextTab = true;
-      }
       if (prev) {
         await recordAudit({
           category: 'security',
-          action: 'Sessão do Modo Liderança encerrada',
+          action: 'Sessão de perfil encerrada',
           target: prev.displayName,
-          details: 'Retornado ao Modo Operador padrão.',
+          details: 'Retornado à tela de seleção de perfis.',
           actor: prev.displayName
         });
       }
       renderAll();
-      showToast('Sessão de Liderança encerrada.', 'info');
+      showToast('Perfil encerrado. Selecione outro perfil se desejar.', 'info');
     },
 
     onJumpToAlerts: () => {
@@ -314,6 +388,10 @@ export function createOwnerHandlers({
     },
 
     onExportAuditJson: async () => {
+      if (!leadershipService.hasPermission('viewAudit')) {
+        showToast('Seu perfil não possui permissão para exportar auditoria.', 'error');
+        return;
+      }
       const entries = await storageService.getAuditLog();
       const stamp = new Date().toISOString().slice(0, 10);
       downloadJsonFile(
@@ -331,11 +409,15 @@ export function createOwnerHandlers({
     },
 
     onExportAuditCsv: async () => {
+      if (!leadershipService.hasPermission('viewAudit')) {
+        showToast('Seu perfil não possui permissão para exportar auditoria.', 'error');
+        return;
+      }
       const entries = await storageService.getAuditLog();
-      // [CUIDADO]: Protege contra Formula Injection no Excel (=, +, -, @) e usa data/hora com segundos
+      // [CUIDADO]: Protege contra Formula Injection no Excel (inclui espaços/quebras iniciais e |)
       const esc = (v) => {
-        const s = String(v ?? '');
-        const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+        const flat = String(v ?? '').replace(/[\r\n]+/g, ' ');
+        const safe = /^[\s]*[=+\-@|]/.test(flat) ? `'${flat}` : flat;
         return `"${safe.replace(/"/g, '""')}"`;
       };
       const fmtFull = (iso) => {
@@ -521,8 +603,8 @@ export function createOwnerHandlers({
     },
 
     onImportBackup: async (file) => {
-      if (!leadershipService.isLeader()) {
-        showToast('Somente o Modo Liderança pode restaurar backups completos.', 'error');
+      if (!leadershipService.hasPermission('manageBackup')) {
+        showToast('Seu perfil não possui permissão para restaurar backups completos.', 'error');
         return;
       }
       try {

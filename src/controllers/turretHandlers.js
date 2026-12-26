@@ -45,10 +45,18 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
     },
 
     onOpenAddTurret: () => {
+      if (!leadershipService.hasPermission('manageTurrets')) {
+        showToast('Requer perfil autorizado (Liderança ou Manutenção) para adicionar torres.', 'error');
+        return;
+      }
       openAddTurretModal(modalRootEl, state, getAllHandlers());
     },
 
     onCreateTurret: async (turretNumber) => {
+      if (!leadershipService.hasPermission('manageTurrets')) {
+        showToast('Requer perfil autorizado (Liderança ou Manutenção) para adicionar torres.', 'error');
+        return false;
+      }
       const id = Number(turretNumber);
       if (!Number.isInteger(id) || id < 1 || id > 999) {
         showToast('Escolha um número inteiro entre 1 e 999.', 'error');
@@ -90,6 +98,10 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
     },
 
     onDeleteTurret: async (turretId) => {
+      if (!leadershipService.hasPermission('manageTurrets')) {
+        showToast('Requer perfil autorizado (Liderança ou Manutenção) para excluir torres.', 'error');
+        return;
+      }
       if (state.turrets.length <= 1) {
         showToast('Mantenha pelo menos 1 torre no aplicativo.', 'error');
         return;
@@ -460,10 +472,10 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       showToast('Aviso de troca ignorado e registrado na auditoria.', 'info');
     },
 
-    // [CUIDADO]: Alterar limite ou zerar contagem de desgaste é EXCLUSIVO da Liderança!
+    // [CUIDADO]: Alterar limite ou zerar contagem de desgaste requer permissão manageWear!
     onLeaderUpdateWear: async (turretId, { usedCycles, maxCycles, reset = false }) => {
-      if (!leadershipService.isLeader()) {
-        showToast('Somente o Modo Liderança pode alterar ou zerar o desgaste.', 'error');
+      if (!leadershipService.hasPermission('manageWear')) {
+        showToast('Somente perfis autorizados (Liderança / Manutenção) podem alterar ou zerar o desgaste.', 'error');
         return false;
       }
       const idx = state.turrets.findIndex((t) => t.id === turretId);
@@ -510,10 +522,10 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       updatePresetResults(container, state);
     },
 
-    // [CUIDADO]: Apenas o Modo Liderança pode criar ou editar receitas de Presets
+    // [CUIDADO]: Apenas perfis com managePresets (Liderança) podem criar/editar Presets
     onSavePreset: async (preset) => {
-      if (!leadershipService.isLeader()) {
-        showToast('Somente o Modo Liderança pode criar ou editar Presets.', 'error');
+      if (!leadershipService.hasPermission('managePresets')) {
+        showToast('Seu perfil não possui permissão para criar ou editar Presets.', 'error');
         return false;
       }
       const isEdit = state.presets.some((p) => p.id === preset.id);
@@ -536,10 +548,10 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       }
     },
 
-    // [CUIDADO]: Apenas o Modo Liderança pode excluir receitas de Presets
+    // [CUIDADO]: Apenas perfis com managePresets (Liderança) podem excluir Presets
     onDeletePreset: async (presetId) => {
-      if (!leadershipService.isLeader()) {
-        showToast('Somente o Modo Liderança pode excluir Presets.', 'error');
+      if (!leadershipService.hasPermission('managePresets')) {
+        showToast('Seu perfil não possui permissão para excluir Presets.', 'error');
         return;
       }
       const target = state.presets.find((p) => p.id === presetId);
@@ -626,6 +638,64 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       } catch (err) {
         logger.error('Erro ao excluir ferramenta', err.message);
         showToast('Falha ao remover ferramenta.', 'error');
+      }
+    },
+
+    // [LÓGICA]: Executa sinal real da máquina física (M30) recebido via M&M Desktop
+    onApplyRemoteCncCommand: async (cmd) => {
+      if (!cmd || cmd.type !== 'increment_tool_wear') return;
+      const rawCode = String(cmd.turretCode || '').trim().toUpperCase();
+      let targetNum = null;
+      if (/^T?\d{4}$/.test(rawCode)) {
+        targetNum = parseInt(rawCode.replace(/^T/, '').slice(0, 2), 10);
+      } else {
+        const m = rawCode.match(/^T?0*([1-9]\d{0,2})$/);
+        if (m) targetNum = parseInt(m[1], 10);
+      }
+      const delta = Math.max(1, Math.round(Number(cmd.delta) || 1));
+      const idx = state.turrets.findIndex(
+        (t) => t.code.toUpperCase() === rawCode || (targetNum !== null && Number(t.id) === targetNum)
+      );
+      if (idx < 0) return;
+
+      const turret = state.turrets[idx];
+      const tool = state.tools.find((t) => t.id === turret.toolId);
+      if (!tool) return;
+
+      const cur = getTurretWear(turret, tool);
+      const nextUsed = cur.usedCycles + delta;
+      const crossed = !cur.isExpired && nextUsed >= cur.maxCycles;
+      const updated = {
+        ...turret,
+        wear: {
+          usedCycles: nextUsed,
+          maxCycles: cur.maxCycles,
+          alertIgnored: crossed ? false : cur.alertIgnored,
+          alertIgnoredBy: crossed ? null : cur.alertIgnoredBy,
+          alertIgnoredAt: crossed ? null : cur.alertIgnoredAt
+        },
+        updatedAt: new Date().toISOString()
+      };
+
+      await storageService.saveTurret(updated);
+      state.turrets[idx] = updated;
+      state.lastUpdatedTurretIds = [updated.id];
+      await recordAudit({
+        category: 'turret',
+        action: crossed ? 'Vida útil atingida via sinal CNC (M30)' : 'Desgaste atualizado automaticamente via CNC (M30)',
+        target: updated.code,
+        details: `${tool.name}: ${nextUsed}/${cur.maxCycles} ciclos (+${delta} via ${cmd.source || 'M&M'})`,
+        actor: 'Máquina CNC (M&M 24h)'
+      });
+
+      const activeTag = document.activeElement?.tagName;
+      const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+      const hasModal = Boolean(modalRootEl?.innerHTML?.trim());
+      if (!isTyping && !hasModal) {
+        renderAll();
+      }
+      if (crossed || nextUsed >= cur.maxCycles) {
+        showToast(`⚠ CNC sinalizou troca necessária em ${updated.code}!`, 'error', { duration: 6000 });
       }
     }
   };

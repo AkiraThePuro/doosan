@@ -6,6 +6,7 @@
 
 import { APP_CONTENT } from '../config/content.js';
 import { FEATURE_METADATA } from '../config/features.js';
+import { leadershipService } from '../services/leadershipService.js';
 import { escapeHtml, formatBytes, formatDateTime, sanitizeCssColor } from '../utils/helpers.js';
 import { iconSvg } from './icons.js';
 
@@ -31,9 +32,49 @@ export function renderOwnerPanel(container, state, handlers) {
   const openSource = APP_CONTENT.openSource;
   const hasRepoUrl = typeof openSource.repoUrl === 'string' && /^https:\/\//i.test(openSource.repoUrl);
   const companyLogoSrc = themeMode === 'light' ? './icons/perto-logo.png' : './icons/perto-logo-white.png';
+  const mm = state.mmSync || { configured: false, connected: false, serverUrl: '', lastSyncAt: null, lastError: '' };
+  const canManageBackup = leadershipService.hasPermission('manageBackup');
 
   container.innerHTML = `
     <div class="tablet-split tablet-split--dashboard">
+    <section class="panel-card panel-card--wide">
+      <div class="panel-card__title">
+        <span>0. Conexão 24h com MetalMaker (M&amp;M Desktop)</span>
+        <span class="mm-sync-pill ${mm.connected ? 'mm-sync-pill--on' : 'mm-sync-pill--off'}">
+          ${mm.connected ? '● CONECTADO 24H' : mm.configured ? '● RECONECTANDO...' : '○ OFFLINE (LOCAL)'}
+        </span>
+      </div>
+      <p class="form-hint" style="margin-top:0;">
+        Digite o endereço IP exibido no topo do programa <strong>M&amp;M</strong> no computador do Líder (ex: <code>http://192.168.0.107:3840</code>) para sincronizar perfis Netflix, auditoria e desgaste CNC ao vivo na rede Wi-Fi da fábrica.
+      </p>
+      <div class="swap-row" style="margin-bottom:8px;">
+        <input
+          type="text"
+          id="mm-server-url-input"
+          placeholder="http://192.168.0.107:3840"
+          value="${escapeHtml(mm.serverUrl || '')}"
+          autocomplete="off"
+        />
+        <button type="button" class="btn btn--leader btn--nowrap" data-action="connect-mm">
+          Conectar
+        </button>
+        ${
+          mm.configured
+            ? `<button type="button" class="btn btn--secondary btn--nowrap" data-action="disconnect-mm">Desconectar</button>`
+            : ''
+        }
+      </div>
+      <div class="form-hint" style="margin:0;">
+        ${
+          mm.connected
+            ? `Última sincronização: <strong>${escapeHtml(formatDateTime(mm.lastSyncAt))}</strong> • Perfis v${Number(mm.profilesVersion || 1)} sincronizados.`
+            : mm.lastError
+              ? `Status: ${escapeHtml(mm.lastError)} (o app segue operando normalmente offline).`
+              : 'Sem servidor configurado — operando 100% autônomo no dispositivo.'
+        }
+      </div>
+    </section>
+
     <section class="panel-card">
       <h2 class="panel-card__title">1. Aparência e Cores</h2>
       <div class="form-row form-row--spaced">
@@ -110,11 +151,18 @@ export function renderOwnerPanel(container, state, handlers) {
           <span>${escapeHtml(APP_CONTENT.labels.exportBackupBtn)}</span>
         </button>
 
-        <label class="btn btn--secondary btn--block">
-          ${iconSvg('upload')}
-          <span>${escapeHtml(APP_CONTENT.labels.importBackupBtn)}</span>
-          <input type="file" id="import-backup-input" accept="application/json,.json" class="sr-only" />
-        </label>
+        ${
+          canManageBackup
+            ? `<label class="btn btn--secondary btn--block">
+                ${iconSvg('upload')}
+                <span>${escapeHtml(APP_CONTENT.labels.importBackupBtn)}</span>
+                <input type="file" id="import-backup-input" accept="application/json,.json" class="sr-only" />
+              </label>`
+            : `<button type="button" class="btn btn--secondary btn--block" disabled title="Requer permissão de Backups (Liderança / TI)">
+                ${iconSvg('lock')}
+                <span>Importar Backup (Liderança / TI)</span>
+              </button>`
+        }
 
         <button type="button" class="btn btn--secondary btn--block" data-action="restore-default-tools">
           ${iconSvg('wrench')}
@@ -227,6 +275,15 @@ export function renderOwnerPanel(container, state, handlers) {
     </section>
     </div>
   `;
+
+  container.querySelector('[data-action="connect-mm"]')?.addEventListener('click', () => {
+    const val = container.querySelector('#mm-server-url-input')?.value || '';
+    handlers.onConnectMmServer(val);
+  });
+
+  container.querySelector('[data-action="disconnect-mm"]')?.addEventListener('click', () => {
+    handlers.onDisconnectMmServer();
+  });
 
   container.querySelectorAll('[data-theme-mode]').forEach((btn) => {
     btn.addEventListener('click', () => handlers.onSetThemeMode(btn.dataset.themeMode));

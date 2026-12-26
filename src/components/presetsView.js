@@ -4,6 +4,7 @@
 // manualmente, e verifica ao vivo quais já estão montadas nas torres da máquina!
 // ============================================================================
 
+import { leadershipService } from '../services/leadershipService.js';
 import { escapeHtml, normalizeText } from '../utils/helpers.js';
 import { iconSvg } from './icons.js';
 
@@ -114,12 +115,12 @@ export function updatePresetResults(container, state) {
 
   if (countEl) countEl.textContent = String(filtered.length);
 
-  const isLeader = Boolean(state.leader);
+  const canManagePresets = leadershipService.hasPermission('managePresets');
 
   if (filtered.length === 0) {
     const emptyMsg = state.presetSearch
       ? `Nenhum preset encontrado para "${escapeHtml(state.presetSearch)}".`
-      : isLeader
+      : canManagePresets
         ? 'Nenhum preset de peça cadastrado ainda. Crie o primeiro ao lado!'
         : 'Nenhum preset de peça cadastrado pela Liderança ainda.';
     resultsEl.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
@@ -178,7 +179,7 @@ export function updatePresetResults(container, state) {
                   +1 Peça Rodada
                 </button>
                 ${
-                  isLeader
+                  canManagePresets
                     ? `<button type="button" class="btn btn--secondary btn--sm" data-edit-preset="${escapeHtml(preset.id)}">
                         Editar
                       </button>
@@ -198,9 +199,9 @@ export function updatePresetResults(container, state) {
 
 export function renderPresetsView(container, state, handlers) {
   const toolsById = new Map(state.tools.map((t) => [t.id, t]));
-  const isLeader = Boolean(state.leader);
+  const canManagePresets = leadershipService.hasPermission('managePresets');
 
-  const editorPanelHtml = isLeader
+  const editorPanelHtml = canManagePresets
     ? `<section class="panel-card">
         <h2 class="panel-card__title">
           <span class="panel-card__title-group">
@@ -303,12 +304,15 @@ export function renderPresetsView(container, state, handlers) {
             <span class="panel-card__title-group">${iconSvg('lock')} Controle Exclusivo da Liderança</span>
           </div>
           <p class="form-hint" style="margin:0;">
-            Você pode consultar todas as receitas de peças e conferir ao vivo em quais torres as ferramentas estão montadas.
-            Apenas o <strong>Modo Liderança</strong> pode criar, editar ou excluir receitas.
+            ${
+              state.leader
+                ? `O perfil atual (<strong>${escapeHtml(state.leader.displayName)}</strong>) não possui permissão para criar, editar ou excluir Presets no M&amp;M. Você pode consultar e registrar peças rodadas.`
+                : `Você pode consultar todas as receitas de peças e conferir ao vivo em quais torres as ferramentas estão montadas. Apenas o <strong>Modo Liderança</strong> pode criar, editar ou excluir receitas.`
+            }
           </p>
           <button type="button" class="btn btn--leader btn--block" data-action="unlock-presets">
             ${iconSvg('shield')}
-            <span>Entrar no Modo Liderança</span>
+            <span>${state.leader ? 'Trocar Perfil na Aba Liderança' : 'Entrar no Modo Liderança'}</span>
           </button>
         </div>
       </section>`;
@@ -448,7 +452,7 @@ export function renderPresetsView(container, state, handlers) {
     }
     const editBtn = e.target.closest('[data-edit-preset]');
     if (editBtn) {
-      if (!state.leader) return;
+      if (!leadershipService.hasPermission('managePresets')) return;
       const target = state.presets.find((p) => p.id === editBtn.dataset.editPreset);
       if (target) {
         loadPresetIntoDraft(target);

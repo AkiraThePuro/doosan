@@ -94,7 +94,7 @@ export function renderOperatorGate(state, handlers) {
         <div class="gate-recognized__row">
           ${
             found.photoDataUrl
-              ? `<img src="${found.photoDataUrl}" alt="${escapeHtml(found.name)}" class="op-avatar-img" />`
+              ? `<img src="${escapeHtml(found.photoDataUrl)}" alt="${escapeHtml(found.name)}" class="op-avatar-img" />`
               : `<div class="op-avatar-fallback">${escapeHtml((found.name || 'OP').slice(0, 2).toUpperCase())}</div>`
           }
           <div>

@@ -183,7 +183,7 @@ export function validateAndSanitizeBackup(payload) {
     .map((o) => {
       const photo =
         typeof o.photoDataUrl === 'string' &&
-        /^data:image\/(jpeg|png|webp);base64,/i.test(o.photoDataUrl) &&
+        /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/i.test(o.photoDataUrl) &&
         o.photoDataUrl.length < 180000
           ? o.photoDataUrl
           : '';

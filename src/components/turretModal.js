@@ -6,6 +6,7 @@
 
 import { APP_CONTENT } from '../config/content.js';
 import { TOOL_CATEGORIES } from '../config/defaultTools.js';
+import { leadershipService } from '../services/leadershipService.js';
 import { getTurretWear } from '../services/toolWearService.js';
 import { escapeHtml, normalizeText } from '../utils/helpers.js';
 import { iconSvg } from './icons.js';
@@ -99,7 +100,8 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
   const currentStatus = turret.toolId ? turret.status || 'ok' : 'ok';
   const currentTool = turret.toolId ? toolsById.get(turret.toolId) : null;
   const wear = currentTool ? getTurretWear(turret, currentTool) : null;
-  const isLeader = Boolean(state.leader);
+  const canManageWear = leadershipService.hasPermission('manageWear');
+  const canManageTurrets = leadershipService.hasPermission('manageTurrets');
 
   modalRoot.innerHTML = `
     <div class="modal-backdrop" data-action="backdrop">
@@ -233,14 +235,14 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
                     <button type="button" class="btn btn--secondary btn--sm btn--flex" data-add-cycles="50">+50 Ciclos</button>
                   </div>
                   ${
-                    isLeader
+                    canManageWear
                       ? `<div class="form-row">
                           <div class="form-group" style="margin-bottom:8px;">
-                            <label class="form-label" for="wear-used-input">Usados (Líder)</label>
+                            <label class="form-label" for="wear-used-input">Usados (Liderança/Manut.)</label>
                             <input type="number" id="wear-used-input" min="0" max="99999" value="${wear.usedCycles}" />
                           </div>
                           <div class="form-group" style="margin-bottom:8px;">
-                            <label class="form-label" for="wear-max-input">Limite de Ciclos (Líder)</label>
+                            <label class="form-label" for="wear-max-input">Limite de Ciclos</label>
                             <input type="number" id="wear-max-input" min="1" max="99999" value="${wear.maxCycles}" />
                           </div>
                         </div>
@@ -248,14 +250,14 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
                           <button type="button" class="btn btn--leader btn--sm btn--flex" data-action="save-leader-wear">Aplicar Limite</button>
                           <button type="button" class="btn btn--secondary btn--sm btn--flex" data-action="reset-leader-wear">Zerar (Nova)</button>
                         </div>`
-                      : `<p class="form-hint" style="margin:0;">🔒 Somente o Modo Liderança (Douglas / Henrique) pode alterar o limite ou zerar o desgaste.</p>`
+                      : `<p class="form-hint" style="margin:0;">🔒 Somente perfis autorizados (Liderança / Manutenção) podem alterar o limite ou zerar o desgaste.</p>`
                   }
                 </div>`
               : ''
           }
 
           ${
-            features.enableTurretSwap
+            features.enableTurretSwap && otherTurrets.length > 0
               ? `<div class="panel-card panel-card--compact">
                   <div class="panel-card__title panel-card__title--sm">
                     <span class="panel-card__title-group">${iconSvg('swap')} Trocar posição com outra torre</span>
@@ -279,13 +281,17 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
               : ''
           }
 
-          <div class="panel-card panel-card--compact">
-            <div class="panel-card__title panel-card__title--sm">Gerenciar Posição no Magazine</div>
-            <button type="button" class="btn btn--danger btn--block btn--sm" data-action="delete-turret">
-              ${iconSvg('trash')}
-              <span>Excluir Torre ${escapeHtml(turret.code)} do App</span>
-            </button>
-          </div>
+          ${
+            canManageTurrets
+              ? `<div class="panel-card panel-card--compact">
+                  <div class="panel-card__title panel-card__title--sm">Gerenciar Posição no Magazine</div>
+                  <button type="button" class="btn btn--danger btn--block btn--sm" data-action="delete-turret">
+                    ${iconSvg('trash')}
+                    <span>Excluir Torre ${escapeHtml(turret.code)} do App</span>
+                  </button>
+                </div>`
+              : ''
+          }
         </div>
 
         <div class="modal-footer">
@@ -410,7 +416,13 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
       setBusyState(true);
       try {
         const ok = await handlers.onIncrementTurretWear(turret.id, Number(btn.dataset.addCycles));
-        if (ok) close();
+        if (ok) {
+          const updatedTurret = state.turrets.find((t) => t.id === turret.id);
+          if (updatedTurret) {
+            document.removeEventListener('keydown', onKeyDown);
+            openTurretModal(modalRoot, updatedTurret, state, handlers);
+          }
+        }
       } finally {
         if (modalRoot.innerHTML) setBusyState(false);
       }

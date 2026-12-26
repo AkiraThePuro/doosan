@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { APP_CONTENT } from '../config/content.js';
+import { leadershipService } from '../services/leadershipService.js';
 import { getTurretWear } from '../services/toolWearService.js';
 import { escapeHtml, normalizeText, sanitizeCssColor } from '../utils/helpers.js';
 import { iconSvg } from './icons.js';
@@ -166,7 +167,23 @@ export function renderTurretGrid(container, state, handlers) {
     filterItems.push({ id: 'alert', label: `${APP_CONTENT.filters.alert} (${alertCount})` });
   }
 
+  const cnc = state.mmSync?.cncLive;
+  const cncConnected = Boolean(state.mmSync?.connected && cnc?.cncConnected);
+
   container.innerHTML = `
+    ${
+      cncConnected
+        ? `<section class="cnc-live-strip" aria-label="Telemetria CNC ao vivo">
+            <div>
+              <span class="cnc-live-strip__dot"></span>
+              <strong>CNC AO VIVO (${escapeHtml(cnc.cncStatus || 'ATIVA')})</strong>
+            </div>
+            <div style="font-family:var(--font-mono);">
+              Prog: <strong>${escapeHtml(cnc.activeProgram || '—')}</strong> • Ferram: <strong>${escapeHtml(cnc.activeTool || '—')}</strong> • Peças: <strong>${Number(cnc.cncPartCount || 0)}</strong>
+            </div>
+          </section>`
+        : ''
+    }
     ${
       expiredUnignored.length > 0
         ? `<section class="wear-alert-banner" role="alert">
@@ -225,12 +242,16 @@ export function renderTurretGrid(container, state, handlers) {
         </div>
 
         <div class="toolbar-actions">
-          <button
-            type="button"
-            class="btn btn--primary btn--sm btn--nowrap"
-            data-action="add-turret"
-            title="Adicionar nova torre ao magazine"
-          >${iconSvg('plus')}<span>Torre</span></button>
+          ${
+            leadershipService.hasPermission('manageTurrets')
+              ? `<button
+                  type="button"
+                  class="btn btn--primary btn--sm btn--nowrap"
+                  data-action="add-turret"
+                  title="Adicionar nova torre ao magazine"
+                >${iconSvg('plus')}<span>Torre</span></button>`
+              : ''
+          }
           ${
             features.enableViewModeToggle
               ? `<button

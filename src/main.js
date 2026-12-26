@@ -18,6 +18,8 @@ import { APP_CONTENT } from './config/content.js';
 import { storageService } from './services/storageService.js';
 import { pwaService } from './services/pwaService.js';
 import { leadershipService } from './services/leadershipService.js';
+import { mmSyncService } from './services/mmSyncService.js';
+import { getTurretWear } from './services/toolWearService.js';
 import { operatorService } from './services/operatorService.js';
 import { viradaService } from './services/viradaService.js';
 import { logger } from './services/loggerService.js';
@@ -48,6 +50,7 @@ const state = {
   operator: operatorService.getSession(),
   leader: leadershipService.getSession(),
   virada: viradaService.getState(),
+  mmSync: mmSyncService.getStatus(),
   turrets: [],
   tools: [],
   presets: [],
@@ -232,7 +235,9 @@ async function bootstrap() {
     state.pwa = nextPwa;
     renderHeader(headerEl, state, handlers);
     renderStatusBanner(handlers);
-    if (state.activeTab === 'owner') renderOwnerPanel(mainEl, state, handlers);
+    const activeTag = document.activeElement?.tagName;
+    const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+    if (state.activeTab === 'owner' && !isTyping) renderOwnerPanel(mainEl, state, handlers);
   });
 
   await storageService.init();
@@ -241,6 +246,66 @@ async function bootstrap() {
   });
 
   await reloadFromStorage();
+
+  // [LÓGICA]: Inicia sincronização 24h em segundo plano com o MetalMaker (M&M) na LAN
+  mmSyncService.subscribe((nextSync) => {
+    const prevConnected = state.mmSync?.connected;
+    const prevProfilesV = state.mmSync?.profilesVersion;
+    const prevCncSig = JSON.stringify(state.mmSync?.cncLive || {});
+    const nextCncSig = JSON.stringify(nextSync?.cncLive || {});
+    const prevErr = state.mmSync?.lastError || '';
+    state.mmSync = nextSync;
+    state.leader = leadershipService.getSession();
+
+    const activeTag = document.activeElement?.tagName;
+    const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+    if (prevConnected !== nextSync.connected) {
+      renderHeader(headerEl, state, handlers);
+    }
+    if (isTyping) return;
+    if (
+      (state.activeTab === 'turrets' && prevCncSig !== nextCncSig) ||
+      (state.activeTab === 'owner' && (prevConnected !== nextSync.connected || prevErr !== (nextSync.lastError || '') || prevProfilesV !== nextSync.profilesVersion)) ||
+      (state.activeTab === 'leadership' && (prevConnected !== nextSync.connected || prevProfilesV !== nextSync.profilesVersion))
+    ) {
+      renderAll();
+    }
+  });
+
+  mmSyncService.start({
+    getPayload: () => {
+      const toolsById = new Map(state.tools.map((t) => [t.id, t]));
+      let occupiedTurrets = 0;
+      let expiredCount = 0;
+      let alertCount = 0;
+      const turretsSnapshot = state.turrets.map((t) => {
+        const tool = t.toolId ? toolsById.get(t.toolId) : null;
+        if (tool) occupiedTurrets += 1;
+        const w = tool ? getTurretWear(t, tool) : null;
+        if (w?.isExpired) expiredCount += 1;
+        if (['warn', 'danger'].includes(t.status) || w?.isExpired || w?.isNearLimit) alertCount += 1;
+        return {
+          code: t.code,
+          toolName: tool?.name || null,
+          status: t.status,
+          usedCycles: w?.usedCycles || 0,
+          maxCycles: w?.maxCycles || 0
+        };
+      });
+      return {
+        machineId: 'doosan',
+        operator: state.operator,
+        virada: state.virada,
+        occupiedTurrets,
+        totalTurrets: state.turrets.length,
+        expiredCount,
+        alertCount,
+        turretsSnapshot,
+        auditLog: state.auditLog
+      };
+    },
+    onCommand: (cmd) => handlers.onApplyRemoteCncCommand(cmd)
+  });
 
   // [LÓGICA]: Intro aguarda o toque do usuário e em seguida exige matrícula de operador
   playIntroSplash(() => {
@@ -254,7 +319,7 @@ async function bootstrap() {
     }
   }, 1000);
 
-  logger.info('Aplicativo Doosan (Perto S.A.) v2.1 pronto para uso.');
+  logger.info('Aplicativo Doosan (Perto S.A.) v3.0 pronto para uso.');
 }
 
 bootstrap().catch((err) => {

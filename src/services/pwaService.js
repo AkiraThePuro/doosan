@@ -50,8 +50,9 @@ export const pwaService = {
       emitChange();
     });
 
-    // [CUIDADO]: Registra Service Worker apenas no build de produção (evita cachear dev/HMR)
-    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    // [CUIDADO]: Registra Service Worker apenas no navegador web (não no APK Capacitor nativo)
+    const isNativeApp = Boolean(window.Capacitor?.isNativePlatform?.() || window.AndroidBackupBridge);
+    if (import.meta.env.PROD && 'serviceWorker' in navigator && !isNativeApp) {
       window.addEventListener('load', () => {
         navigator.serviceWorker
           .register('./sw.js', { updateViaCache: 'none' })

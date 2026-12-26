@@ -38,7 +38,7 @@ export function renderHeader(container, state, handlers) {
           <h1 class="brand__name">${escapeHtml(APP_CONTENT.appName)}</h1>
           <span class="brand__badge">${escapeHtml(dynamicBadge)}</span>
         </div>
-        <p class="brand__sub">${occupiedCount}/${totalCount} montadas${op ? ` • Mat. ${escapeHtml(op.matricula)}` : ''}</p>
+        <p class="brand__sub">${occupiedCount}/${totalCount} montadas${op ? ` • Mat. ${escapeHtml(op.matricula)}` : ''}${state.mmSync?.connected ? ' • M&M Online' : ''}</p>
       </div>
     </div>
 
@@ -56,7 +56,7 @@ export function renderHeader(container, state, handlers) {
           ? `<button type="button" class="btn btn--secondary btn--sm" data-action="open-profile" title="Meu Perfil (Matrícula ${escapeHtml(op.matricula)})">
               ${
                 opProfile?.photoDataUrl
-                  ? `<img src="${opProfile.photoDataUrl}" alt="Perfil" class="op-avatar-img op-avatar-img--sm" />`
+                  ? `<img src="${escapeHtml(opProfile.photoDataUrl)}" alt="Perfil" class="op-avatar-img op-avatar-img--sm" />`
                   : iconSvg('user')
               }
               <span class="header-perto-pill--desktop">${escapeHtml((opProfile?.name || op.name || op.matricula).split(' ')[0])}</span>
@@ -78,9 +78,9 @@ export function renderHeader(container, state, handlers) {
         leader
           ? `<button type="button" class="btn btn--leader btn--sm" data-action="goto-leadership" title="Abrir Painel Exclusivo de Liderança">
               ${iconSvg('shield')}
-              <span>${escapeHtml(leader.username)}</span>
+              <span>${escapeHtml(leader.name || leader.username)}</span>
             </button>`
-          : `<button type="button" class="btn btn--secondary btn--sm" data-action="open-leader-login" title="Entrar no Modo Liderança">
+          : `<button type="button" class="btn btn--secondary btn--sm" data-action="goto-leadership" aria-label="Abrir Perfis de Liderança" title="Selecionar Perfil (Liderança / Manutenção / TI)">
               ${iconSvg('shield')}
               <span class="header-perto-pill--desktop">Liderança</span>
             </button>`
@@ -108,10 +108,6 @@ export function renderHeader(container, state, handlers) {
     } else {
       handlers.onOpenVirada();
     }
-  });
-
-  container.querySelector('[data-action="open-leader-login"]')?.addEventListener('click', () => {
-    handlers.onOpenLeaderLogin();
   });
 
   container.querySelector('[data-action="goto-leadership"]')?.addEventListener('click', () => {

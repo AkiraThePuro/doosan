@@ -39,7 +39,7 @@ function getFilteredTurrets(state, toolsById) {
   return filtered;
 }
 
-function buildTurretCard(turret, toolsById, features) {
+function buildTurretCard(turret, toolsById, features, index, pulseSet, shouldAnimate) {
   const tool = turret.toolId ? toolsById.get(turret.toolId) : null;
   const isEmpty = !tool;
   const statusKey = isEmpty ? 'empty' : turret.status || 'ok';
@@ -50,12 +50,18 @@ function buildTurretCard(turret, toolsById, features) {
   const subtitle = isEmpty
     ? APP_CONTENT.labels.emptyTurretHint
     : turret.customSpec || tool.defaultSpec || tool.category;
+  const isPulsing = pulseSet.has(turret.id);
+  const animClass = isPulsing
+    ? 'turret-card--pulse'
+    : shouldAnimate
+      ? 'turret-card--animate'
+      : '';
 
   return `
     <button
       type="button"
-      class="turret-card ${isEmpty ? 'turret-card--empty' : ''}"
-      style="--turret-accent: ${escapeHtml(accentColor)}"
+      class="turret-card ${isEmpty ? 'turret-card--empty' : ''} ${animClass}"
+      style="--turret-accent: ${escapeHtml(accentColor)}; --card-idx: ${index}"
       data-turret-id="${Number(turret.id)}"
     >
       <div class="turret-card__top">
@@ -80,7 +86,7 @@ function buildTurretCard(turret, toolsById, features) {
 }
 
 // [LÓGICA]: Atualiza apenas o container de cards (mantém foco e teclado mobile intactos)
-export function updateTurretResults(container, state) {
+export function updateTurretResults(container, state, { animate = false } = {}) {
   const resultsEl = container.querySelector('#turret-results');
   const clearBtn = container.querySelector('[data-action="clear-search"]');
   if (!resultsEl) return;
@@ -92,6 +98,7 @@ export function updateTurretResults(container, state) {
   const toolsById = new Map(state.tools.map((tool) => [tool.id, tool]));
   const { features, viewMode } = state.preferences;
   const filtered = getFilteredTurrets(state, toolsById);
+  const pulseSet = new Set(state.lastUpdatedTurretIds || []);
 
   if (filtered.length === 0) {
     resultsEl.innerHTML = `<div class="empty-state">Nenhuma torre encontrada para "${escapeHtml(state.turretSearch)}".</div>`;
@@ -100,9 +107,13 @@ export function updateTurretResults(container, state) {
 
   resultsEl.innerHTML = `
     <section class="turret-grid ${viewMode === 'list' ? 'turret-grid--list' : ''}" aria-label="Lista de torres">
-      ${filtered.map((turret) => buildTurretCard(turret, toolsById, features)).join('')}
+      ${filtered.map((turret, idx) => buildTurretCard(turret, toolsById, features, idx, pulseSet, animate)).join('')}
     </section>
   `;
+
+  if (pulseSet.size > 0) {
+    state.lastUpdatedTurretIds = [];
+  }
 }
 
 export function renderTurretGrid(container, state, handlers) {
@@ -175,7 +186,7 @@ export function renderTurretGrid(container, state, handlers) {
     <div id="turret-results"></div>
   `;
 
-  updateTurretResults(container, state);
+  updateTurretResults(container, state, { animate: Boolean(state.animateNextTab) });
 
   const searchInput = container.querySelector('#turret-search-input');
   searchInput?.addEventListener('input', (event) => {

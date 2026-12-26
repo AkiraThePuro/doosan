@@ -25,12 +25,21 @@ export function openConfirmModal(modalRoot, options) {
       if (settled) return;
       settled = true;
       document.removeEventListener('keydown', onKeyDown);
-      modalRoot.innerHTML = '';
-      document.body.style.overflow = '';
-      if (previousFocus && typeof previousFocus.focus === 'function') {
-        previousFocus.focus();
+      const backdrop = modalRoot.querySelector('.modal-backdrop');
+      const cleanup = () => {
+        modalRoot.innerHTML = '';
+        document.body.style.overflow = '';
+        if (previousFocus && typeof previousFocus.focus === 'function') {
+          previousFocus.focus();
+        }
+        resolve(result);
+      };
+      if (backdrop) {
+        backdrop.classList.add('modal-backdrop--closing');
+        setTimeout(cleanup, 180);
+      } else {
+        cleanup();
       }
-      resolve(result);
     }
 
     function onKeyDown(event) {

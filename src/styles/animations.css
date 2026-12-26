@@ -1,0 +1,145 @@
+/* ==========================================================================
+   ANIMAÇÕES SUAVES 60FPS (GPU-ACELERADAS + PREFERS-REDUCED-MOTION)
+   [LÓGICA]: Transições fluidas de abas, entrada em cascata das torres,
+   destaque pós-salvamento, modal/drawer elástico e micro-interações táteis.
+   ========================================================================== */
+
+.view-enter {
+  animation: viewFadeSlide 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.turret-card {
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast),
+    background var(--transition-fast), border-color var(--transition-fast);
+  will-change: transform;
+}
+
+.turret-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32);
+}
+
+.turret-card:active {
+  transform: scale(0.965);
+}
+
+/* Entrada suave em cascata leve (limitada a 200ms no total para zero atraso) */
+.turret-card--animate {
+  animation: cardPopIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: min(calc(var(--card-idx, 0) * 10ms), 180ms);
+}
+
+/* Pulso visual de confirmação na torre recém-alterada ou trocada no Swap */
+.turret-card--pulse {
+  animation: turretSavedPulse 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Micro-interações suaves na navegação, chips, cards e switch */
+.nav-item {
+  transition: background var(--transition-normal), color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.nav-item--active .icon {
+  animation: iconPop 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.chip {
+  transition: background var(--transition-fast), color var(--transition-fast),
+    border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.chip--active {
+  transform: scale(1.02);
+}
+
+.switch__slider::before {
+  transition: transform var(--transition-spring);
+}
+
+.panel-card {
+  transition: border-color var(--transition-fast), box-shadow var(--transition-normal);
+}
+
+/* Saída suave do modal/drawer antes de remover do DOM */
+.modal-backdrop--closing {
+  animation: fadeOut 180ms ease forwards;
+}
+
+.modal-backdrop--closing .modal-sheet {
+  animation: slideDownOut 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@media (min-width: 768px) {
+  .modal-backdrop--closing .modal-sheet {
+    animation: slideRightOut 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+}
+
+@keyframes viewFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes turretSavedPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.65);
+    transform: scale(1.02);
+  }
+  60% {
+    box-shadow: 0 0 0 12px rgba(249, 115, 22, 0);
+    transform: scale(1);
+  }
+  100% {
+    box-shadow: var(--shadow-card);
+  }
+}
+
+@keyframes iconPop {
+  0% { transform: scale(0.82); }
+  60% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes slideDownOut {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(28px); opacity: 0; }
+}
+
+@keyframes slideRightOut {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(40px); opacity: 0; }
+}
+
+/* [LÓGICA]: Respeita preferência de acessibilidade "Reduzir movimento" do celular */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}

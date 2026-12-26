@@ -6,7 +6,7 @@
 
 import { APP_CONTENT } from '../config/content.js';
 import { DEFAULT_FEATURES } from '../config/features.js';
-import { DEFAULT_TOOLS } from '../config/defaultTools.js';
+import { CATALOG_SCHEMA_VERSION, DEFAULT_TOOLS } from '../config/defaultTools.js';
 import { idbDriver } from './idbDriver.js';
 import { validateAndSanitizeBackup } from './backupValidator.js';
 import { logger } from './loggerService.js';
@@ -43,13 +43,27 @@ export const storageService = {
   async init() {
     await idbDriver.init();
 
-    // Garante catálogo inicial se vazio
+    // Garante catálogo completo na 1ª abertura e adiciona novas ferramentas ao atualizar versão
     let tools = await this.getTools();
+    const prefs = this.getPreferences();
     if (tools.length === 0) {
       const seededTools = DEFAULT_TOOLS.map((tool) => ({ ...tool, isDefault: true }));
       await idbDriver.putMany('tools', seededTools);
       tools = seededTools;
+      this.savePreferences({ ...prefs, catalogVersion: CATALOG_SCHEMA_VERSION });
       logger.info(`Catálogo padrão carregado (${seededTools.length} ferramentas).`);
+    } else if ((prefs.catalogVersion || 1) < CATALOG_SCHEMA_VERSION) {
+      const existingIds = new Set(tools.map((t) => t.id));
+      const newTools = DEFAULT_TOOLS.filter((t) => !existingIds.has(t.id)).map((t) => ({
+        ...t,
+        isDefault: true
+      }));
+      if (newTools.length > 0) {
+        await idbDriver.putMany('tools', newTools);
+        tools = await this.getTools();
+        logger.info(`Catálogo atualizado automaticamente (+${newTools.length} ferramentas).`);
+      }
+      this.savePreferences({ ...prefs, catalogVersion: CATALOG_SCHEMA_VERSION });
     }
 
     // Garante todas as torres 1..totalTurrets incrementalmente e reconcilia toolId órfãos

@@ -20,12 +20,24 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
   let lastAutoSpec = turret.toolId ? toolsById.get(turret.toolId)?.defaultSpec || '' : '';
   let busy = false;
 
+  let closing = false;
   function close() {
+    if (closing) return;
+    closing = true;
     document.removeEventListener('keydown', onKeyDown);
-    modalRoot.innerHTML = '';
-    document.body.style.overflow = '';
-    if (previousFocus && typeof previousFocus.focus === 'function') {
-      previousFocus.focus();
+    const backdrop = modalRoot.querySelector('.modal-backdrop');
+    const cleanup = () => {
+      modalRoot.innerHTML = '';
+      document.body.style.overflow = '';
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        previousFocus.focus();
+      }
+    };
+    if (backdrop) {
+      backdrop.classList.add('modal-backdrop--closing');
+      setTimeout(cleanup, 190);
+    } else {
+      cleanup();
     }
   }
 

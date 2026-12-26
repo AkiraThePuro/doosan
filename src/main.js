@@ -10,6 +10,7 @@ import './styles/layout.css';
 import './styles/turrets.css';
 import './styles/forms-panels.css';
 import './styles/owner-panel.css';
+import './styles/animations.css';
 
 import { APP_CONTENT } from './config/content.js';
 import { storageService } from './services/storageService.js';
@@ -42,7 +43,9 @@ const state = {
   pwa: pwaService.getState(),
   turretSearch: '',
   turretFilter: 'all',
-  catalogSearch: ''
+  catalogSearch: '',
+  lastUpdatedTurretIds: [],
+  animateNextTab: true
 };
 
 // [LÓGICA]: Faixa discreta abaixo do header para atualização de versão ou modo offline
@@ -92,6 +95,13 @@ function renderAll() {
     renderHistoryView(mainEl, state, handlers);
   } else if (state.activeTab === 'owner') {
     renderOwnerPanel(mainEl, state, handlers);
+  }
+
+  if (state.animateNextTab) {
+    mainEl.classList.remove('view-enter');
+    void mainEl.offsetWidth;
+    mainEl.classList.add('view-enter');
+    state.animateNextTab = false;
   }
 }
 

@@ -51,6 +51,7 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       try {
         await storageService.saveTurret(updated);
         state.turrets[index] = updated;
+        state.lastUpdatedTurretIds = [updated.id];
 
         if (state.preferences.features.enableHistory) {
           const action = !updated.toolId ? 'cleared' : prevName ? 'updated' : 'mounted';
@@ -146,6 +147,7 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
         await storageService.saveTurrets([newSrc, newDst]);
         state.turrets[srcIdx] = newSrc;
         state.turrets[dstIdx] = newDst;
+        state.lastUpdatedTurretIds = [newSrc.id, newDst.id];
 
         if (state.preferences.features.enableHistory) {
           await storageService.addHistory({

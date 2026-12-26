@@ -16,6 +16,7 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
   return {
     onChangeTab: async (tabId) => {
       state.activeTab = tabId;
+      state.animateNextTab = true;
       if (tabId === 'owner') {
         state.logs = logger.getAll();
         await refreshStorageStats();

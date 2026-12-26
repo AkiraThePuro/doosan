@@ -100,7 +100,23 @@ Todos os dados das 50 torres ficam salvos localmente no dispositivo (IndexedDB).
 
 ---
 
-## 5. Como Pedir Alterações Futuras Mantendo Tudo Organizado
+## 5. Como Fazer Updates do App (v1.1, v1.2, v1.3...)
+
+Sempre que você (ou eu) alterar cores, ferramentas, telas ou recursos no projeto:
+
+1. **Aumente o número da versão** em `android/app/build.gradle`:
+   - `versionCode` sempre sobe +1 (ex.: `2` → `3` → `4`).
+   - `versionName` muda para o nome legível (ex.: `"1.1"` → `"1.2"`).
+2. **Envie para o GitHub** rodando no PowerShell dentro de `doosan-app`:
+   ```powershell
+   git add -A; git commit -m "Atualizacao v1.2"; git push
+   ```
+3. **Baixe o novo `.apk`** na aba **Actions → Gerar APK Android → Artifacts (`Doosan-T1-T50-APK`)** (~2 minutos) e substitua o arquivo no **Google Drive**.
+4. **Instale por cima no celular/tablet:** graças à assinatura fixa configurada em `android/app/doosan-debug.keystore`, a partir da **v1.1** todos os próximos updates instalam **por cima do app antigo mantendo todas as suas torres T1–T50 salvas!** *(Por boa prática, sempre faça um Backup `.json` em 1 clique antes de atualizar).*
+
+---
+
+## 6. Como Pedir Alterações Futuras Mantendo Tudo Organizado
 
 Sempre que quiser evoluir o app, peça citando o arquivo ou a aba desejada. Exemplos:
 - *"Adicione 10 ferramentas novas de torno/fresa no `src/config/defaultTools.js`."*

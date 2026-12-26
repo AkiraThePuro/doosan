@@ -279,12 +279,4 @@ export function renderOwnerPanel(container, state, handlers) {
   container.querySelector('[data-action="clear-logs"]')?.addEventListener('click', () => {
     handlers.onClearLogs();
   });
-
-  container.querySelector('[data-action="install-pwa-panel"]')?.addEventListener('click', () => {
-    handlers.onInstallPwa();
-  });
-
-  container.querySelector('[data-action="show-install-help"]')?.addEventListener('click', () => {
-    handlers.onShowInstallHelp();
-  });
 }

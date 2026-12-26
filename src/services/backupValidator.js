@@ -6,7 +6,7 @@
 
 import { APP_CONTENT } from '../config/content.js';
 import { DEFAULT_FEATURES } from '../config/features.js';
-import { TOOL_CATEGORIES } from '../config/defaultTools.js';
+import { CATALOG_SCHEMA_VERSION, TOOL_CATEGORIES } from '../config/defaultTools.js';
 import { isValidHexColor, sanitizeCssColor } from '../utils/helpers.js';
 
 const VALID_STATUSES = new Set(['ok', 'warn', 'danger', 'empty']);
@@ -145,7 +145,24 @@ export function validateAndSanitizeBackup(payload) {
       timestamp: safeStr(item.timestamp, 40) || new Date().toISOString()
     }));
 
-  // 5) Whitelist estrita de preferências (anti-Prototype Pollution)
+  // 5) Higieniza trilha de auditoria da liderança
+  const rawAudit = Array.isArray(payload.auditLog) ? payload.auditLog : [];
+  const validCats = new Set(['turret', 'preset', 'catalog', 'program', 'security']);
+  const audit = rawAudit
+    .filter((item) => item && typeof item === 'object')
+    .slice(0, 1000)
+    .map((item, idx) => ({
+      id: safeStr(item.id, 60) || `aud_imp_${Date.now()}_${idx}`,
+      category: validCats.has(item.category) ? item.category : 'turret',
+      action: safeStr(item.action, 140) || 'Evento importado',
+      target: safeStr(item.target, 80),
+      details: safeStr(item.details, 260),
+      actor: safeStr(item.actor, 80) || 'Operador',
+      isDeletion: Boolean(item.isDeletion),
+      timestamp: safeStr(item.timestamp, 40) || new Date().toISOString()
+    }));
+
+  // 6) Whitelist estrita de preferências (anti-Prototype Pollution)
   const rawPrefs = payload.preferences && typeof payload.preferences === 'object' ? payload.preferences : {};
   const cleanFeatures = { ...DEFAULT_FEATURES };
   if (rawPrefs.features && typeof rawPrefs.features === 'object') {
@@ -167,12 +184,15 @@ export function validateAndSanitizeBackup(payload) {
   const preferences = {
     themeMode: rawPrefs.themeMode === 'light' ? 'light' : 'dark',
     viewMode: rawPrefs.viewMode === 'list' ? 'list' : 'grid',
+    catalogVersion: Number.isInteger(rawPrefs.catalogVersion)
+      ? rawPrefs.catalogVersion
+      : CATALOG_SCHEMA_VERSION,
     customTheme,
     features: cleanFeatures
   };
 
   return {
-    sanitized: { turrets, tools, history, presets, preferences },
+    sanitized: { turrets, tools, history, presets, audit, preferences },
     summary: {
       exportedAt: safeStr(payload.exportedAt, 40) || null,
       occupiedTurrets: turrets.filter((t) => Boolean(t.toolId)).length,

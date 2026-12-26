@@ -1,9 +1,10 @@
 // ============================================================================
-// CONTROLADOR DE AÇÕES DAS TORRES (T1–T50) E CATÁLOGO
-// [CUIDADO]: Todas as escritas persistem no IndexedDB ANTES de atualizar a UI.
+// CONTROLADOR DE AÇÕES DAS TORRES, CATÁLOGO E PRESETS (COM AUDITORIA TOTAL)
+// [CUIDADO]: Presets só podem ser criados, editados ou excluídos no Modo Liderança.
 // ============================================================================
 
 import { createDefaultTurret, storageService } from '../services/storageService.js';
+import { leadershipService } from '../services/leadershipService.js';
 import { logger } from '../services/loggerService.js';
 import { showToast } from '../utils/helpers.js';
 import { updateTurretResults } from '../components/turretGrid.js';
@@ -13,7 +14,7 @@ import { openTurretModal } from '../components/turretModal.js';
 import { openAddTurretModal } from '../components/addTurretModal.js';
 import { openConfirmModal } from '../components/confirmModal.js';
 
-export function createTurretHandlers({ state, modalRootEl, renderAll, persistPrefs, getAllHandlers }) {
+export function createTurretHandlers({ state, modalRootEl, renderAll, persistPrefs, recordAudit, getAllHandlers }) {
   function getToolNameById(toolId) {
     if (!toolId) return null;
     return state.tools.find((t) => t.id === toolId)?.name || 'Ferramenta removida';
@@ -70,6 +71,12 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
           });
           state.history = await storageService.getHistory();
         }
+        await recordAudit({
+          category: 'turret',
+          action: 'Nova torre adicionada ao magazine',
+          target: nextTurret.code,
+          details: `Corretor inicial ${nextTurret.offsetInfo}`
+        });
         renderAll();
         showToast(`Torre ${nextTurret.code} adicionada!`, 'success');
         return true;
@@ -111,52 +118,18 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
           });
           state.history = await storageService.getHistory();
         }
+        await recordAudit({
+          category: 'turret',
+          action: 'Torre excluída do aplicativo',
+          target: target.code,
+          details: `Ferramenta que estava montada: ${mountedName || 'Torre vazia'}`,
+          isDeletion: true
+        });
         renderAll();
         showToast(`Torre ${target.code} excluída.`, 'info');
       } catch (err) {
         logger.error(`Erro ao excluir torre ${target.code}`, err.message);
         showToast('Falha ao excluir torre.', 'error');
-      }
-    },
-
-    onSearchPresets: (value, container) => {
-      state.presetSearch = value;
-      updatePresetResults(container, state);
-    },
-
-    onSavePreset: async (preset) => {
-      try {
-        await storageService.savePreset(preset);
-        state.presets = await storageService.getPresets();
-        renderAll();
-        showToast(`Preset "${preset.partName}" salvo!`, 'success');
-        return true;
-      } catch (err) {
-        logger.error('Erro ao salvar preset', err.message);
-        showToast('Não foi possível salvar o preset.', 'error');
-        return false;
-      }
-    },
-
-    onDeletePreset: async (presetId) => {
-      const target = state.presets.find((p) => p.id === presetId);
-      if (!target) return;
-      const confirmed = await openConfirmModal(modalRootEl, {
-        title: 'Excluir Preset de Peça',
-        message: `Deseja excluir o preset "${target.partName}"?`,
-        confirmLabel: 'Excluir',
-        danger: true
-      });
-      if (!confirmed) return;
-
-      try {
-        await storageService.deletePreset(presetId);
-        state.presets = await storageService.getPresets();
-        renderAll();
-        showToast('Preset excluído.', 'info');
-      } catch (err) {
-        logger.error('Erro ao excluir preset', err.message);
-        showToast('Falha ao excluir preset.', 'error');
       }
     },
 
@@ -174,8 +147,8 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
         state.turrets[index] = updated;
         state.lastUpdatedTurretIds = [updated.id];
 
+        const action = !updated.toolId ? 'cleared' : prevName ? 'updated' : 'mounted';
         if (state.preferences.features.enableHistory) {
-          const action = !updated.toolId ? 'cleared' : prevName ? 'updated' : 'mounted';
           await storageService.addHistory({
             turretCode: updated.code,
             action,
@@ -184,6 +157,21 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
           });
           state.history = await storageService.getHistory();
         }
+
+        await recordAudit({
+          category: 'turret',
+          action:
+            action === 'cleared'
+              ? prevName
+                ? 'Torre esvaziada'
+                : 'Dados da torre vazia atualizados'
+              : action === 'mounted'
+                ? 'Ferramenta montada na torre'
+                : 'Ferramenta/dados da torre atualizados',
+          target: updated.code,
+          details: `Antes: ${prevName || 'Vazia'} → Agora: ${newName || 'Vazia'} (${updated.status.toUpperCase()} • ${updated.offsetInfo})`,
+          isDeletion: action === 'cleared' && Boolean(prevName)
+        });
 
         renderAll();
         showToast(`${updated.code} atualizada com sucesso!`, 'success');
@@ -195,7 +183,6 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       }
     },
 
-    // [LÓGICA]: Esvazia torre rapidamente com opção de Desfazer por 5 segundos
     onClearTurretWithUndo: async (turretId) => {
       const index = state.turrets.findIndex((t) => t.id === turretId);
       if (index < 0) return false;
@@ -226,6 +213,14 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
           state.history = await storageService.getHistory();
         }
 
+        await recordAudit({
+          category: 'turret',
+          action: 'Torre esvaziada',
+          target: cleared.code,
+          details: `Ferramenta removida: ${prevName || 'Já estava vazia'}`,
+          isDeletion: Boolean(prevName)
+        });
+
         renderAll();
         showToast(`${cleared.code} esvaziada.`, 'info', {
           actionLabel: snapshot.toolId ? 'Desfazer' : undefined,
@@ -235,6 +230,12 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
               if (historyEntry?.id) await storageService.deleteHistoryEntry(historyEntry.id);
               state.turrets[index] = snapshot;
               state.history = await storageService.getHistory();
+              await recordAudit({
+                category: 'turret',
+                action: 'Esvaziamento desfeito (Undo)',
+                target: snapshot.code,
+                details: `Restaurada ferramenta: ${prevName || 'Vazia'}`
+              });
               renderAll();
               showToast(`${snapshot.code} restaurada!`, 'success');
             } catch (err) {
@@ -260,7 +261,6 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       const dst = state.turrets[dstIdx];
       const now = new Date().toISOString();
 
-      // [LÓGICA]: Troca ferramenta mantendo offsetInfo (H/D) fixo na torre física CNC
       const newSrc = { ...src, toolId: dst.toolId, customSpec: dst.customSpec, status: dst.status, notes: dst.notes, updatedAt: now };
       const newDst = { ...dst, toolId: src.toolId, customSpec: src.customSpec, status: src.status, notes: src.notes, updatedAt: now };
 
@@ -270,15 +270,24 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
         state.turrets[dstIdx] = newDst;
         state.lastUpdatedTurretIds = [newSrc.id, newDst.id];
 
+        const srcName = getToolNameById(src.toolId) || 'Vazia';
+        const dstName = getToolNameById(dst.toolId) || 'Vazia';
         if (state.preferences.features.enableHistory) {
           await storageService.addHistory({
             turretCode: `${src.code} ↔ ${dst.code}`,
             action: 'swapped',
-            previousTool: getToolNameById(src.toolId) || 'Vazia',
-            newTool: getToolNameById(dst.toolId) || 'Vazia'
+            previousTool: srcName,
+            newTool: dstName
           });
           state.history = await storageService.getHistory();
         }
+
+        await recordAudit({
+          category: 'turret',
+          action: 'Troca de posição entre torres (Swap)',
+          target: `${src.code} ↔ ${dst.code}`,
+          details: `${src.code} (${srcName}) trocou com ${dst.code} (${dstName}) — Corretores H/D mantidos fixos.`
+        });
 
         renderAll();
         showToast(`Ferramentas trocadas entre ${src.code} e ${dst.code}!`, 'success');
@@ -287,6 +296,71 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
         logger.error('Erro ao trocar torres (Swap)', err.message);
         showToast('Falha ao salvar a troca das torres.', 'error');
         return false;
+      }
+    },
+
+    onSearchPresets: (value, container) => {
+      state.presetSearch = value;
+      updatePresetResults(container, state);
+    },
+
+    // [CUIDADO]: Apenas o Modo Liderança pode criar ou editar receitas de Presets
+    onSavePreset: async (preset) => {
+      if (!leadershipService.isLeader()) {
+        showToast('Somente o Modo Liderança pode criar ou editar Presets.', 'error');
+        return false;
+      }
+      const isEdit = state.presets.some((p) => p.id === preset.id);
+      try {
+        await storageService.savePreset(preset);
+        state.presets = await storageService.getPresets();
+        await recordAudit({
+          category: 'preset',
+          action: isEdit ? 'Receita (Preset) editada' : 'Nova receita (Preset) criada',
+          target: preset.partCode || preset.partName,
+          details: `Peça: ${preset.partName} • ${preset.tools.length} ferramenta(s) vinculada(s)`
+        });
+        renderAll();
+        showToast(`Preset "${preset.partName}" salvo!`, 'success');
+        return true;
+      } catch (err) {
+        logger.error('Erro ao salvar preset', err.message);
+        showToast('Não foi possível salvar o preset.', 'error');
+        return false;
+      }
+    },
+
+    // [CUIDADO]: Apenas o Modo Liderança pode excluir receitas de Presets
+    onDeletePreset: async (presetId) => {
+      if (!leadershipService.isLeader()) {
+        showToast('Somente o Modo Liderança pode excluir Presets.', 'error');
+        return;
+      }
+      const target = state.presets.find((p) => p.id === presetId);
+      if (!target) return;
+      const confirmed = await openConfirmModal(modalRootEl, {
+        title: 'Excluir Preset de Peça',
+        message: `Deseja excluir a receita "${target.partName}"? Esta exclusão ficará registrada na auditoria.`,
+        confirmLabel: 'Excluir Preset',
+        danger: true
+      });
+      if (!confirmed) return;
+
+      try {
+        await storageService.deletePreset(presetId);
+        state.presets = await storageService.getPresets();
+        await recordAudit({
+          category: 'preset',
+          action: 'Receita (Preset) excluída',
+          target: target.partCode || target.partName,
+          details: `Peça removida: ${target.partName} (${target.tools?.length || 0} ferramentas)`,
+          isDeletion: true
+        });
+        renderAll();
+        showToast('Preset excluído.', 'info');
+      } catch (err) {
+        logger.error('Erro ao excluir preset', err.message);
+        showToast('Falha ao excluir preset.', 'error');
       }
     },
 
@@ -299,6 +373,12 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       try {
         await storageService.saveTool(tool);
         state.tools = await storageService.getTools();
+        await recordAudit({
+          category: 'catalog',
+          action: 'Nova ferramenta adicionada ao catálogo',
+          target: tool.category,
+          details: `${tool.name}${tool.defaultSpec ? ` (${tool.defaultSpec})` : ''}`
+        });
         renderAll();
         showToast(`"${tool.name}" adicionada ao catálogo!`, 'success');
         return true;
@@ -328,6 +408,13 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
       try {
         await storageService.deleteTool(toolId);
         state.tools = await storageService.getTools();
+        await recordAudit({
+          category: 'catalog',
+          action: 'Ferramenta excluída do catálogo',
+          target: tool?.category || 'Catálogo',
+          details: tool?.name || toolId,
+          isDeletion: true
+        });
         renderAll();
         showToast('Ferramenta removida do catálogo.', 'info');
       } catch (err) {

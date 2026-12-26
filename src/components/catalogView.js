@@ -9,6 +9,9 @@ import { TOOL_CATEGORIES } from '../config/defaultTools.js';
 import { escapeHtml, generateToolId, normalizeText, sanitizeCssColor } from '../utils/helpers.js';
 import { iconSvg } from './icons.js';
 
+const INITIAL_RENDER_LIMIT = 80;
+let showAllCatalogItems = false;
+
 export function updateCatalogResults(container, state) {
   const resultsEl = container.querySelector('#catalog-results');
   const countEl = container.querySelector('#catalog-count');
@@ -38,9 +41,13 @@ export function updateCatalogResults(container, state) {
     return;
   }
 
+  const visibleTools =
+    query || showAllCatalogItems ? filteredTools : filteredTools.slice(0, INITIAL_RENDER_LIMIT);
+  const hiddenCount = filteredTools.length - visibleTools.length;
+
   resultsEl.innerHTML = `
     <div class="list-stack">
-      ${filteredTools
+      ${visibleTools
         .map((tool) => {
           const usedIn = usageMap.get(tool.id) || [];
           const safeColor = sanitizeCssColor(tool.color, APP_CONTENT.defaultAccentColor);
@@ -68,6 +75,13 @@ export function updateCatalogResults(container, state) {
           `;
         })
         .join('')}
+      ${
+        hiddenCount > 0
+          ? `<button type="button" class="btn btn--secondary btn--block" data-action="show-all-catalog">
+              Mostrar todas as ${filteredTools.length} ferramentas (+${hiddenCount})
+            </button>`
+          : ''
+      }
     </div>
   `;
 }
@@ -177,17 +191,26 @@ export function renderCatalogView(container, state, handlers) {
   });
 
   const searchInput = container.querySelector('#catalog-search-input');
+  let searchTimer = null;
   searchInput?.addEventListener('input', (e) => {
-    handlers.onSearchCatalog(e.target.value, container);
+    const val = e.target.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => handlers.onSearchCatalog(val, container), 110);
   });
 
   container.querySelector('[data-action="clear-catalog-search"]')?.addEventListener('click', () => {
+    clearTimeout(searchTimer);
     if (searchInput) searchInput.value = '';
     handlers.onSearchCatalog('', container);
     searchInput?.focus();
   });
 
   container.querySelector('#catalog-results')?.addEventListener('click', (event) => {
+    if (event.target.closest('[data-action="show-all-catalog"]')) {
+      showAllCatalogItems = true;
+      updateCatalogResults(container, state);
+      return;
+    }
     const btn = event.target.closest('[data-delete-tool]');
     if (btn) handlers.onDeleteTool(btn.dataset.deleteTool);
   });

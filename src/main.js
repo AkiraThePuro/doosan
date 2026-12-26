@@ -1,7 +1,7 @@
 // ============================================================================
-// PONTO DE ENTRADA PRINCIPAL — DOOSAN T1–T50
-// [LÓGICA]: Inicializa armazenamento local, tema WCAG, serviço PWA e conecta
-// o controlador de ações com as telas modulares.
+// PONTO DE ENTRADA PRINCIPAL — PERTO S.A. / DOOSAN CNC
+// [LÓGICA]: Executa a Intro animada da Perto S.A., inicializa IndexedDB v3
+// (Torres, Catálogo, Presets, Histórico e Auditoria da Liderança) e telas.
 // ============================================================================
 
 import './config/theme.css';
@@ -11,20 +11,24 @@ import './styles/turrets.css';
 import './styles/forms-panels.css';
 import './styles/owner-panel.css';
 import './styles/animations.css';
+import './styles/leadership.css';
 
 import { APP_CONTENT } from './config/content.js';
 import { storageService } from './services/storageService.js';
 import { pwaService } from './services/pwaService.js';
+import { leadershipService } from './services/leadershipService.js';
 import { logger } from './services/loggerService.js';
 import { applyThemePreferences } from './services/themeService.js';
 import { escapeHtml } from './utils/helpers.js';
 import { createAppHandlers } from './controllers/appHandlers.js';
+import { playIntroSplash } from './components/introSplash.js';
 import { renderHeader } from './components/header.js';
 import { renderBottomNav } from './components/bottomNav.js';
 import { renderTurretGrid } from './components/turretGrid.js';
 import { renderPresetsView } from './components/presetsView.js';
 import { renderCatalogView } from './components/catalogView.js';
 import { renderHistoryView } from './components/historyView.js';
+import { renderLeadershipView } from './components/leadershipView.js';
 import { renderOwnerPanel } from './components/ownerPanel.js';
 
 const headerEl = document.getElementById('app-header');
@@ -35,10 +39,12 @@ const modalRootEl = document.getElementById('modal-root');
 
 const state = {
   activeTab: 'turrets',
+  leader: leadershipService.getSession(),
   turrets: [],
   tools: [],
   presets: [],
   history: [],
+  auditLog: [],
   logs: logger.getAll(),
   preferences: storageService.getPreferences(),
   storageStats: null,
@@ -47,11 +53,12 @@ const state = {
   turretFilter: 'all',
   catalogSearch: '',
   presetSearch: '',
+  auditFilter: 'all',
+  auditSearch: '',
   lastUpdatedTurretIds: [],
   animateNextTab: true
 };
 
-// [LÓGICA]: Faixa discreta abaixo do header para atualização de versão ou modo offline
 function renderStatusBanner(handlers) {
   if (!bannerEl) return;
 
@@ -98,6 +105,8 @@ function renderAll() {
     renderCatalogView(mainEl, state, handlers);
   } else if (state.activeTab === 'history') {
     renderHistoryView(mainEl, state, handlers);
+  } else if (state.activeTab === 'leadership') {
+    renderLeadershipView(mainEl, state, handlers);
   } else if (state.activeTab === 'owner') {
     renderOwnerPanel(mainEl, state, handlers);
   }
@@ -117,6 +126,7 @@ async function reloadFromStorage() {
   state.tools = await storageService.getTools();
   state.presets = await storageService.getPresets();
   state.history = await storageService.getHistory();
+  state.auditLog = await storageService.getAuditLog();
   state.preferences = storageService.getPreferences();
   state.logs = logger.getAll();
   await refreshStorageStats();
@@ -126,8 +136,8 @@ async function reloadFromStorage() {
 
 async function bootstrap() {
   logger.attachGlobalHandlers();
+  playIntroSplash();
 
-  // [LÓGICA]: Respeita atalhos do ícone instalado no celular/tablet (#turrets, #presets, #catalog, #owner)
   const initialHash = window.location.hash.replace('#', '');
   if (['turrets', 'presets', 'catalog', 'history', 'owner'].includes(initialHash)) {
     state.activeTab = initialHash;
@@ -149,12 +159,11 @@ async function bootstrap() {
   });
 
   await reloadFromStorage();
-  logger.info('Aplicativo Doosan T1–T50 pronto para uso.');
+  logger.info('Aplicativo Doosan (Perto S.A.) pronto para uso.');
 }
 
 bootstrap().catch((err) => {
   logger.error('Erro crítico na inicialização', err?.message || 'Erro desconhecido');
-  // [CUIDADO]: Usa textContent para evitar XSS ao renderizar mensagens de erro
   mainEl.textContent = '';
   const box = document.createElement('div');
   box.className = 'empty-state';

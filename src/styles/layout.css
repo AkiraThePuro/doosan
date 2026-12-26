@@ -19,6 +19,7 @@
   top: 0;
   z-index: 30;
   background: var(--color-surface);
+  border-top: 3px solid #005ca9;
   border-bottom: 1px solid var(--color-border);
   padding-top: calc(10px + env(safe-area-inset-top, 0px));
   padding-bottom: 10px;
@@ -61,6 +62,16 @@
   background: var(--color-surface-elevated);
   border: 1px solid var(--color-border);
   min-height: 40px;
+}
+
+.header-perto-pill--desktop {
+  display: none;
+}
+
+@media (min-width: 600px) {
+  .header-perto-pill--desktop {
+    display: inline-flex;
+  }
 }
 
 .header-company-logo {

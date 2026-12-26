@@ -4,9 +4,9 @@
 // ============================================================================
 
 export const APP_CONTENT = {
-  // [EDITE AQUI]: Identidade corporativa (Perto + Doosan)
-  companyName: 'Perto',
-  companyTagline: 'Tecnologia para Bancos e Varejo',
+  // [EDITE AQUI]: Identidade corporativa (Perto S.A. + Doosan)
+  companyName: 'Perto S.A.',
+  companyTagline: 'Tecnologia para Bancos e Varejo • Grupo Digicon',
   appName: 'Doosan',
   appBadge: 'T1–T50',
   appSubtitle: 'Magazine de Ferramentas CNC',
@@ -27,6 +27,7 @@ export const APP_CONTENT = {
     { id: 'presets', label: 'Presets', icon: 'layers' },
     { id: 'catalog', label: 'Catálogo', icon: 'wrench' },
     { id: 'history', label: 'Histórico', icon: 'clock' },
+    { id: 'leadership', label: 'Liderança', icon: 'shield', leaderOnly: true },
     { id: 'owner', label: 'Controle', icon: 'sliders' }
   ],
 

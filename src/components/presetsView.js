@@ -114,8 +114,15 @@ export function updatePresetResults(container, state) {
 
   if (countEl) countEl.textContent = String(filtered.length);
 
+  const isLeader = Boolean(state.leader);
+
   if (filtered.length === 0) {
-    resultsEl.innerHTML = `<div class="empty-state">Nenhum preset de peça cadastrado ainda. Crie o primeiro ao lado!</div>`;
+    const emptyMsg = state.presetSearch
+      ? `Nenhum preset encontrado para "${escapeHtml(state.presetSearch)}".`
+      : isLeader
+        ? 'Nenhum preset de peça cadastrado ainda. Crie o primeiro ao lado!'
+        : 'Nenhum preset de peça cadastrado pela Liderança ainda.';
+    resultsEl.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
     return;
   }
 
@@ -166,14 +173,18 @@ export function updatePresetResults(container, state) {
 
               <div class="preset-tool-list">${rowsHtml}</div>
 
-              <div class="preset-card__actions">
-                <button type="button" class="btn btn--secondary btn--sm btn--flex" data-edit-preset="${escapeHtml(preset.id)}">
-                  Editar Preset
-                </button>
-                <button type="button" class="btn btn--danger btn--sm" data-delete-preset="${escapeHtml(preset.id)}" aria-label="Excluir preset">
-                  ${iconSvg('trash')}
-                </button>
-              </div>
+              ${
+                isLeader
+                  ? `<div class="preset-card__actions">
+                      <button type="button" class="btn btn--secondary btn--sm btn--flex" data-edit-preset="${escapeHtml(preset.id)}">
+                        Editar Preset
+                      </button>
+                      <button type="button" class="btn btn--danger btn--sm" data-delete-preset="${escapeHtml(preset.id)}" aria-label="Excluir preset">
+                        ${iconSvg('trash')}
+                      </button>
+                    </div>`
+                  : ''
+              }
             </article>
           `;
         })
@@ -184,15 +195,16 @@ export function updatePresetResults(container, state) {
 
 export function renderPresetsView(container, state, handlers) {
   const toolsById = new Map(state.tools.map((t) => [t.id, t]));
+  const isLeader = Boolean(state.leader);
 
-  container.innerHTML = `
-    <div class="tablet-split tablet-split--catalog">
-      <section class="panel-card">
+  const editorPanelHtml = isLeader
+    ? `<section class="panel-card">
         <h2 class="panel-card__title">
           <span class="panel-card__title-group">
             ${iconSvg('layers')}
             <span>${draft.editingId ? 'Editar Preset de Peça' : 'Novo Preset de Peça'}</span>
           </span>
+          <span class="badge badge--leader">${escapeHtml(state.leader.displayName)}</span>
         </h2>
 
         <form id="preset-form">
@@ -253,7 +265,7 @@ export function renderPresetsView(container, state, handlers) {
                 type="text"
                 id="preset-manual-name"
                 maxlength="140"
-                placeholder="Digite o nome da ferramenta (ex: Broca Especial Ø9,5mm)"
+                placeholder="Digite o nome da ferramenta (ex: Broca Especial Ø2,75mm)"
               />
             </div>
             <div class="form-row">
@@ -276,12 +288,31 @@ export function renderPresetsView(container, state, handlers) {
                 ? `<button type="button" class="btn btn--secondary" data-action="cancel-edit-preset">Cancelar</button>`
                 : ''
             }
-            <button type="submit" class="btn btn--primary btn--block">
+            <button type="submit" class="btn btn--leader btn--block">
               ${draft.editingId ? 'Atualizar Preset' : 'Salvar Preset da Peça'}
             </button>
           </div>
         </form>
-      </section>
+      </section>`
+    : `<section class="panel-card">
+        <div class="preset-locked-box">
+          <div class="panel-card__title" style="margin-bottom:0;">
+            <span class="panel-card__title-group">${iconSvg('lock')} Controle Exclusivo da Liderança</span>
+          </div>
+          <p class="form-hint" style="margin:0;">
+            Você pode consultar todas as receitas de peças e conferir ao vivo em quais torres as ferramentas estão montadas.
+            Apenas o <strong>Modo Liderança</strong> pode criar, editar ou excluir receitas.
+          </p>
+          <button type="button" class="btn btn--leader btn--block" data-action="unlock-presets">
+            ${iconSvg('shield')}
+            <span>Entrar no Modo Liderança</span>
+          </button>
+        </div>
+      </section>`;
+
+  container.innerHTML = `
+    <div class="tablet-split tablet-split--catalog">
+      ${editorPanelHtml}
 
       <section class="panel-card">
         <h2 class="panel-card__title">
@@ -313,6 +344,10 @@ export function renderPresetsView(container, state, handlers) {
 
   renderDraftToolsList(container);
   updatePresetResults(container, state);
+
+  container.querySelector('[data-action="unlock-presets"]')?.addEventListener('click', () => {
+    handlers.onOpenLeaderLogin();
+  });
 
   const nameEl = container.querySelector('#preset-part-name');
   const codeEl = container.querySelector('#preset-part-code');
@@ -405,6 +440,7 @@ export function renderPresetsView(container, state, handlers) {
   container.querySelector('#preset-results')?.addEventListener('click', (e) => {
     const editBtn = e.target.closest('[data-edit-preset]');
     if (editBtn) {
+      if (!state.leader) return;
       const target = state.presets.find((p) => p.id === editBtn.dataset.editPreset);
       if (target) {
         loadPresetIntoDraft(target);

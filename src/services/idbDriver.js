@@ -7,19 +7,20 @@
 import { logger } from './loggerService.js';
 
 const DB_NAME = 'doosan_tool_manager_db';
-const DB_VERSION = 2;
-const STORES = ['turrets', 'tools', 'history', 'presets'];
+const DB_VERSION = 3;
+const STORES = ['turrets', 'tools', 'history', 'presets', 'audit'];
 const FALLBACK_KEY = 'doosan_fallback_db_v1';
 
 let dbInstance = null;
+let openingPromise = null;
 let fallbackMode = false;
 
 function readFallback() {
   try {
     const raw = localStorage.getItem(FALLBACK_KEY);
-    return raw ? JSON.parse(raw) : { turrets: [], tools: [], history: [], presets: [] };
+    return raw ? JSON.parse(raw) : { turrets: [], tools: [], history: [], presets: [], audit: [] };
   } catch {
-    return { turrets: [], tools: [], history: [], presets: [] };
+    return { turrets: [], tools: [], history: [], presets: [], audit: [] };
   }
 }
 
@@ -77,14 +78,21 @@ function openDatabase() {
 async function ensureDb() {
   if (fallbackMode) return null;
   if (dbInstance) return dbInstance;
-  try {
-    dbInstance = await openDatabase();
-    return dbInstance;
-  } catch (err) {
-    fallbackMode = true;
-    logger.warn('Ativando LocalStorage reserva', err.message);
-    return null;
-  }
+  if (openingPromise) return openingPromise;
+  openingPromise = openDatabase()
+    .then((db) => {
+      dbInstance = db;
+      return db;
+    })
+    .catch((err) => {
+      fallbackMode = true;
+      logger.warn('Ativando LocalStorage reserva', err.message);
+      return null;
+    })
+    .finally(() => {
+      openingPromise = null;
+    });
+  return openingPromise;
 }
 
 export const idbDriver = {
@@ -166,22 +174,22 @@ export const idbDriver = {
     });
   },
 
-  // [LÓGICA]: Insere registro no histórico e apara excedentes em uma única transação
-  async putAndTrimHistory(record, maxItems) {
+  // [LÓGICA]: Insere registro em store cronológica (history ou audit) e apara excedentes
+  async putAndTrimStore(storeName, record, maxItems) {
     const db = await ensureDb();
     if (!db) {
       const data = readFallback();
-      const next = [record, ...(data.history || [])]
+      const next = [record, ...(data[storeName] || [])]
         .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')))
         .slice(0, maxItems);
-      data.history = next;
+      data[storeName] = next;
       writeFallback(data);
       return;
     }
 
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('history', 'readwrite');
-      const store = tx.objectStore('history');
+      const tx = db.transaction(storeName, 'readwrite');
+      const store = tx.objectStore(storeName);
       store.put(record);
       const req = store.getAll();
       req.onsuccess = () => {
@@ -191,27 +199,32 @@ export const idbDriver = {
         sorted.slice(maxItems).forEach((old) => store.delete(old.id));
       };
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('Erro ao gravar histórico'));
-      tx.onabort = () => reject(tx.error || new Error('Gravação do histórico abortada'));
+      tx.onerror = () => reject(tx.error || new Error(`Erro ao gravar em ${storeName}`));
+      tx.onabort = () => reject(tx.error || new Error(`Gravação abortada em ${storeName}`));
     });
   },
 
+  async putAndTrimHistory(record, maxItems) {
+    return this.putAndTrimStore('history', record, maxItems);
+  },
+
   // [CUIDADO]: Transação multi-store ATÔMICA — ou grava tudo, ou faz rollback completo
-  async replaceAllAtomic({ turrets, tools, history, presets = [] }) {
+  async replaceAllAtomic({ turrets, tools, history, presets = [], audit = [] }) {
     const db = await ensureDb();
     if (!db) {
       writeFallback({
         turrets: [...turrets],
         tools: [...tools],
         history: [...history],
-        presets: [...presets]
+        presets: [...presets],
+        audit: [...audit]
       });
       return;
     }
 
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORES, 'readwrite');
-      const map = { turrets, tools, history, presets };
+      const map = { turrets, tools, history, presets, audit };
 
       STORES.forEach((storeName) => {
         const store = tx.objectStore(storeName);

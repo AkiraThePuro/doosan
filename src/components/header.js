@@ -1,7 +1,7 @@
 // ============================================================================
-// COMPONENTE DE CABEÇALHO CORPORATIVO (PERTO + DOOSAN)
-// [LÓGICA]: Exibe a identidade PNG da Perto em alta definição, contagem
-// dinâmica de torres e alternador de tema (sem botão "Instalar", pois já é APK).
+// COMPONENTE DE CABEÇALHO CORPORATIVO (PERTO S.A. + DOOSAN + MODO LIDERANÇA)
+// [LÓGICA]: Exibe a identidade PNG da Perto S.A., contagem dinâmica de torres,
+// botão de acesso/status do Modo Liderança e alternador de tema.
 // ============================================================================
 
 import { APP_CONTENT } from '../config/content.js';
@@ -13,6 +13,7 @@ export function renderHeader(container, state, handlers) {
   const occupiedCount = state.turrets.filter((t) => Boolean(t.toolId && toolIds.has(t.toolId))).length;
   const totalCount = state.turrets.length;
   const isDark = state.preferences.themeMode === 'dark';
+  const leader = state.leader;
 
   const minId = state.turrets[0]?.id ?? 1;
   const maxId = state.turrets[state.turrets.length - 1]?.id ?? 0;
@@ -24,7 +25,7 @@ export function renderHeader(container, state, handlers) {
     <div class="brand">
       <img
         src="./icons/perto-icon.png"
-        alt="Perto"
+        alt="Perto S.A."
         class="brand__icon-img"
         width="42"
         height="42"
@@ -39,13 +40,26 @@ export function renderHeader(container, state, handlers) {
     </div>
 
     <div class="header-actions">
-      <div class="header-perto-pill" title="${escapeHtml(APP_CONTENT.companyName)} — ${escapeHtml(APP_CONTENT.companyTagline)}">
+      <div class="header-perto-pill header-perto-pill--desktop" title="${escapeHtml(APP_CONTENT.companyName)} — ${escapeHtml(APP_CONTENT.companyTagline)}">
         <img
           src="${wordmarkSrc}"
           alt="${escapeHtml(APP_CONTENT.companyName)}"
           class="header-company-logo"
         />
       </div>
+
+      ${
+        leader
+          ? `<button type="button" class="btn btn--leader btn--sm" data-action="goto-leadership" title="Abrir Painel Exclusivo de Liderança">
+              ${iconSvg('shield')}
+              <span>${escapeHtml(leader.username)}</span>
+            </button>`
+          : `<button type="button" class="btn btn--secondary btn--sm" data-action="open-leader-login" title="Entrar no Modo Liderança">
+              ${iconSvg('shield')}
+              <span>Liderança</span>
+            </button>`
+      }
+
       <button
         type="button"
         class="btn btn--secondary btn--sm"
@@ -57,6 +71,14 @@ export function renderHeader(container, state, handlers) {
       </button>
     </div>
   `;
+
+  container.querySelector('[data-action="open-leader-login"]')?.addEventListener('click', () => {
+    handlers.onOpenLeaderLogin();
+  });
+
+  container.querySelector('[data-action="goto-leadership"]')?.addEventListener('click', () => {
+    handlers.onChangeTab('leadership');
+  });
 
   container.querySelector('[data-action="toggle-theme"]')?.addEventListener('click', () => {
     handlers.onToggleTheme();

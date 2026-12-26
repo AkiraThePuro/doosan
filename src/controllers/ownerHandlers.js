@@ -1,63 +1,236 @@
 // ============================================================================
-// CONTROLADOR DO PAINEL DO DONO, TEMA, BACKUP JSON, PWA E LOGS
-// [LÓGICA]: Gerencia navegação, aparência, feature flags, Backup/Restore com
-// confirmação prévia, cache offline seguro e instalação Android/iOS.
+// CONTROLADOR DO PAINEL DO DONO, MODO LIDERANÇA, BACKUP JSON E AUDITORIA
+// [LÓGICA]: Gerencia navegação, login/logout de líderes (Douglas e Henrique),
+// alterações do programa (todas auditadas) e exportação de relatórios.
 // ============================================================================
 
 import { APP_CONTENT } from '../config/content.js';
 import { storageService } from '../services/storageService.js';
 import { pwaService } from '../services/pwaService.js';
+import { leadershipService } from '../services/leadershipService.js';
 import { logger } from '../services/loggerService.js';
 import { applyThemePreferences } from '../services/themeService.js';
-import { downloadJsonFile, formatDateTime, readJsonFile, showToast } from '../utils/helpers.js';
+import {
+  downloadJsonFile,
+  downloadTextFile,
+  formatDateTime,
+  readJsonFile,
+  showToast
+} from '../utils/helpers.js';
 import { openConfirmModal } from '../components/confirmModal.js';
+import { openLeadershipLoginModal } from '../components/leadershipLoginModal.js';
+import { updateLeadershipAuditList } from '../components/leadershipView.js';
+import { resetPresetDraft } from '../components/presetsView.js';
 
-export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStorageStats, persistPrefs }) {
+export function createOwnerHandlers({
+  state,
+  modalRootEl,
+  renderAll,
+  refreshStorageStats,
+  persistPrefs,
+  recordAudit,
+  getAllHandlers
+}) {
   return {
     onChangeTab: async (tabId) => {
+      if (tabId === 'leadership' && !state.leader) {
+        openLeadershipLoginModal(modalRootEl, getAllHandlers());
+        return;
+      }
       state.activeTab = tabId;
       state.animateNextTab = true;
       if (tabId === 'owner') {
         state.logs = logger.getAll();
         await refreshStorageStats();
+      } else if (tabId === 'leadership') {
+        state.auditLog = await storageService.getAuditLog();
       }
       renderAll();
       window.scrollTo(0, 0);
     },
 
-    onToggleTheme: () => {
+    onOpenLeaderLogin: () => {
+      openLeadershipLoginModal(modalRootEl, getAllHandlers());
+    },
+
+    onLeaderLogin: async (username, password) => {
+      const session = leadershipService.login(username, password);
+      if (!session) {
+        await recordAudit({
+          category: 'security',
+          action: 'Tentativa de login falhou no Modo Liderança',
+          target: String(username || '(vazio)').slice(0, 40),
+          details: 'Credenciais incorretas informadas no modal de liderança.',
+          actor: 'Operador'
+        });
+        return false;
+      }
+
+      state.leader = session;
+      state.activeTab = 'leadership';
+      state.animateNextTab = true;
+      await recordAudit({
+        category: 'security',
+        action: 'Acesso ao Modo Liderança iniciado',
+        target: session.displayName,
+        details: `${session.role} (${session.unit})`,
+        actor: session.displayName
+      });
+      renderAll();
+      showToast(`Modo Liderança ativado: ${session.displayName}`, 'success');
+      return true;
+    },
+
+    onLeaderLogout: async () => {
+      const prev = leadershipService.logout();
+      state.leader = null;
+      resetPresetDraft();
+      if (state.activeTab === 'leadership') {
+        state.activeTab = 'turrets';
+        state.animateNextTab = true;
+      }
+      if (prev) {
+        await recordAudit({
+          category: 'security',
+          action: 'Sessão do Modo Liderança encerrada',
+          target: prev.displayName,
+          details: 'Retornado ao Modo Operador padrão.',
+          actor: prev.displayName
+        });
+      }
+      renderAll();
+      showToast('Sessão de Liderança encerrada.', 'info');
+    },
+
+    onJumpToAlerts: () => {
+      state.turretFilter = 'alert';
+      state.activeTab = 'turrets';
+      state.animateNextTab = true;
+      renderAll();
+    },
+
+    onFilterAudit: (filterId) => {
+      state.auditFilter = filterId;
+      renderAll();
+    },
+
+    onSearchAudit: (value, container) => {
+      state.auditSearch = value;
+      updateLeadershipAuditList(container, state);
+    },
+
+    onExportAuditJson: async () => {
+      const entries = await storageService.getAuditLog();
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadJsonFile(
+        {
+          company: APP_CONTENT.companyName,
+          machine: APP_CONTENT.appName,
+          exportedBy: leadershipService.getActorName(),
+          exportedAt: new Date().toISOString(),
+          totalEvents: entries.length,
+          auditLog: entries
+        },
+        `perto-doosan-auditoria-${stamp}.json`
+      );
+      showToast('Relatório de Auditoria (.json) exportado!', 'success');
+    },
+
+    onExportAuditCsv: async () => {
+      const entries = await storageService.getAuditLog();
+      // [CUIDADO]: Protege contra Formula Injection no Excel (=, +, -, @) e usa data/hora com segundos
+      const esc = (v) => {
+        const s = String(v ?? '');
+        const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      const fmtFull = (iso) => {
+        const d = new Date(iso);
+        return Number.isNaN(d.getTime())
+          ? ''
+          : d.toLocaleString('pt-BR', {
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit'
+            });
+      };
+      const header = ['Data/Hora', 'Categoria', 'Exclusao', 'Alvo', 'Acao', 'Detalhes', 'Responsavel'].join(';');
+      const rows = entries.map((e) =>
+        [
+          esc(fmtFull(e.timestamp)),
+          esc(e.category),
+          esc(e.isDeletion ? 'SIM' : 'NAO'),
+          esc(e.target),
+          esc(e.action),
+          esc(e.details),
+          esc(e.actor)
+        ].join(';')
+      );
+      const csv = `\uFEFF${header}\n${rows.join('\n')}`;
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadTextFile(csv, `perto-doosan-auditoria-${stamp}.csv`, 'text/csv;charset=utf-8');
+      showToast('Planilha de Auditoria (.csv) exportada!', 'success');
+    },
+
+    onToggleTheme: async () => {
       const nextMode = state.preferences.themeMode === 'dark' ? 'light' : 'dark';
       if (!persistPrefs({ ...state.preferences, themeMode: nextMode })) return;
       applyThemePreferences(state.preferences);
+      await recordAudit({
+        category: 'program',
+        action: 'Tema visual alterado',
+        target: nextMode === 'dark' ? 'Tema Escuro' : 'Tema Claro',
+        details: 'Alteração pelo botão rápido do cabeçalho.'
+      });
       renderAll();
     },
 
-    onSetThemeMode: (mode) => {
+    onSetThemeMode: async (mode) => {
       if (!persistPrefs({ ...state.preferences, themeMode: mode })) return;
       applyThemePreferences(state.preferences);
+      await recordAudit({
+        category: 'program',
+        action: 'Tema do programa alterado',
+        target: mode === 'dark' ? 'Escuro' : 'Claro',
+        details: 'Alteração no painel de Controle.'
+      });
       renderAll();
     },
 
-    onSetCustomAccent: (primary, hover) => {
+    onSetCustomAccent: async (primary, hover) => {
       const customTheme = hover ? { primary, hover } : { primary };
       if (!persistPrefs({ ...state.preferences, customTheme })) return;
       applyThemePreferences(state.preferences);
+      await recordAudit({
+        category: 'program',
+        action: 'Cor de destaque do programa alterada',
+        target: primary,
+        details: 'Personalização visual aplicada.'
+      });
       renderAll();
       showToast('Cor de destaque atualizada!', 'success');
     },
 
-    onResetTheme: () => {
+    onResetTheme: async () => {
       if (!persistPrefs({ ...state.preferences, themeMode: 'dark', customTheme: {} })) return;
       applyThemePreferences(state.preferences);
+      await recordAudit({
+        category: 'program',
+        action: 'Cores do programa resetadas para o padrão',
+        target: 'Tema Padrão',
+        details: 'Restaurado tema escuro padrão.'
+      });
       renderAll();
       showToast('Cores restauradas para o padrão Doosan.', 'success');
     },
 
-    onToggleFeature: (key, enabled) => {
+    onToggleFeature: async (key, enabled) => {
       const nextFeatures = { ...state.preferences.features, [key]: Boolean(enabled) };
       let nextViewMode = state.preferences.viewMode;
 
-      // [LÓGICA]: Evita deixar a interface presa em filtros/modos desativados
       if (key === 'enablePresets' && !enabled && state.activeTab === 'presets') {
         state.activeTab = 'turrets';
       }
@@ -74,6 +247,12 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
       if (!persistPrefs({ ...state.preferences, viewMode: nextViewMode, features: nextFeatures })) {
         return;
       }
+      await recordAudit({
+        category: 'program',
+        action: 'Funcionalidade do programa alterada',
+        target: key,
+        details: `Recurso definido como: ${enabled ? 'ATIVADO' : 'DESATIVADO'}`
+      });
       renderAll();
     },
 
@@ -81,6 +260,12 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
       try {
         const added = await storageService.restoreDefaultTools();
         state.tools = await storageService.getTools();
+        await recordAudit({
+          category: 'program',
+          action: 'Catálogo padrão restaurado',
+          target: 'Catálogo',
+          details: `${added} ferramenta(s) padrão re-inserida(s).`
+        });
         await refreshStorageStats();
         renderAll();
         showToast(
@@ -98,15 +283,23 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
     onClearHistory: async () => {
       const confirmed = await openConfirmModal(modalRootEl, {
         title: 'Limpar Histórico',
-        message: 'Deseja apagar todo o registro de trocas das torres?',
+        message: 'Deseja apagar o histórico rápido de trocas? (A auditoria da liderança permanece registrada).',
         confirmLabel: 'Apagar Histórico',
         danger: true
       });
       if (!confirmed) return;
 
       try {
+        const countBefore = state.history.length;
         await storageService.clearHistory();
         state.history = [];
+        await recordAudit({
+          category: 'program',
+          action: 'Histórico rápido limpo',
+          target: 'Histórico',
+          details: `${countBefore} registro(s) removidos da aba Histórico.`,
+          isDeletion: true
+        });
         renderAll();
         showToast('Histórico limpo.', 'info');
       } catch (err) {
@@ -120,6 +313,12 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
         const payload = await storageService.exportBackup();
         const stamp = new Date().toISOString().slice(0, 10);
         downloadJsonFile(payload, `${APP_CONTENT.backupFilePrefix}-${stamp}.json`);
+        await recordAudit({
+          category: 'program',
+          action: 'Backup completo exportado (.json)',
+          target: 'Backup',
+          details: `${payload.turrets.length} torres • ${payload.presets.length} presets`
+        });
         showToast('Backup JSON baixado!', 'success');
       } catch (err) {
         logger.error('Erro ao exportar backup', err.message);
@@ -128,6 +327,10 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
     },
 
     onImportBackup: async (file) => {
+      if (!leadershipService.isLeader()) {
+        showToast('Somente o Modo Liderança pode restaurar backups completos.', 'error');
+        return;
+      }
       try {
         const rawJson = await readJsonFile(file, APP_CONTENT.maxBackupBytes);
         const { sanitized, summary } = storageService.previewBackup(rawJson);
@@ -157,6 +360,12 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
         state.history = await storageService.getHistory();
         state.preferences = storageService.getPreferences();
         state.logs = logger.getAll();
+        await recordAudit({
+          category: 'program',
+          action: 'Backup JSON importado e restaurado',
+          target: 'Backup',
+          details: `${summary.totalTurrets} torres • ${summary.totalPresets || 0} presets • ${summary.totalTools} ferramentas`
+        });
         await refreshStorageStats();
         applyThemePreferences(state.preferences);
         renderAll();
@@ -170,7 +379,7 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
     onClearCache: async () => {
       const confirmed = await openConfirmModal(modalRootEl, {
         title: 'Limpar Cache Offline',
-        message: 'Isso atualiza os arquivos do aplicativo mantendo todas as suas torres e ferramentas salvas.',
+        message: 'Isso atualiza os arquivos do aplicativo mantendo todas as suas torres e presets salvos.',
         confirmLabel: 'Limpar Cache'
       });
       if (!confirmed) return;
@@ -178,49 +387,18 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
       try {
         const removed = await pwaService.clearOfflineCacheSafe();
         state.logs = logger.getAll();
+        await recordAudit({
+          category: 'program',
+          action: 'Cache offline do aplicativo limpo',
+          target: 'Cache',
+          details: `${removed} cache(s) removidos.`
+        });
         await refreshStorageStats();
         renderAll();
         showToast(`Cache limpo (${removed} item(ns)). Seus dados seguem intactos!`, 'success');
       } catch (err) {
         showToast(err.message || 'Não foi possível limpar o cache.', 'error');
       }
-    },
-
-    onInstallPwa: async () => {
-      if (state.pwa?.canInstallAndroid) {
-        const outcome = await pwaService.promptAndroidInstall();
-        if (outcome === 'accepted') {
-          showToast('Aplicativo instalado no dispositivo!', 'success');
-        }
-        return;
-      }
-
-      if (state.pwa?.isIosSafari) {
-        await openConfirmModal(modalRootEl, {
-          title: 'Instalar no iPhone / iPad',
-          message: 'No Safari do iOS, a instalação é feita em 2 passos rápidos:',
-          details: [
-            '1. Toque no botão Compartilhar (quadrado com seta para cima) na barra inferior do Safari.',
-            '2. Role a lista e toque em "Adicionar à Tela de Início".'
-          ],
-          confirmLabel: 'Entendi',
-          infoOnly: true
-        });
-      }
-    },
-
-    onShowInstallHelp: async () => {
-      await openConfirmModal(modalRootEl, {
-        title: 'Instalar no Celular ou Tablet',
-        message: 'Abra o link HTTPS do aplicativo (ex: GitHub Pages ou Cloudflare Pages):',
-        details: [
-          'Android / Tablet Android (Chrome): toque no menu ⋮ e escolha "Instalar aplicativo" ou "Adicionar à tela inicial".',
-          'iPhone / iPad (Safari): toque em Compartilhar (↑) e escolha "Adicionar à Tela de Início".',
-          'Depois de instalado, o app abre em tela cheia como aplicativo nativo e funciona 100% sem internet.'
-        ],
-        confirmLabel: 'Entendi',
-        infoOnly: true
-      });
     },
 
     onApplyPwaUpdate: () => pwaService.applyUpdate(),
@@ -231,9 +409,16 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
       showToast('Logs exportados em JSON!', 'success');
     },
 
-    onClearLogs: () => {
+    onClearLogs: async () => {
       logger.clear();
       state.logs = [];
+      await recordAudit({
+        category: 'program',
+        action: 'Logs técnicos de diagnóstico limpos',
+        target: 'Logs',
+        details: 'Limpeza feita na aba Controle.',
+        isDeletion: true
+      });
       renderAll();
       showToast('Logs limpos.', 'info');
     }

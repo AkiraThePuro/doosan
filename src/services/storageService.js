@@ -146,6 +146,28 @@ export const storageService = {
     notifyOtherTabs();
   },
 
+  // [LÓGICA]: Trilha de Auditoria Completa da Liderança (nunca desligável, até 1000 eventos)
+  async getAuditLog() {
+    const items = await idbDriver.getAll('audit');
+    return items.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+  },
+
+  async addAuditEntry(entry) {
+    const record = {
+      id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      category: entry.category || 'turret',
+      action: String(entry.action || 'Alteração'),
+      target: String(entry.target || ''),
+      details: String(entry.details || ''),
+      actor: String(entry.actor || 'Operador'),
+      isDeletion: Boolean(entry.isDeletion)
+    };
+    await idbDriver.putAndTrimStore('audit', record, 1000);
+    notifyOtherTabs();
+    return record;
+  },
+
   async getTools() {
     const items = await idbDriver.getAll('tools');
     return items.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
@@ -234,14 +256,15 @@ export const storageService = {
   },
 
   async exportBackup() {
-    const [turrets, toolsCatalog, history, presets] = await Promise.all([
+    const [turrets, toolsCatalog, history, presets, auditLog] = await Promise.all([
       this.getTurrets(),
       this.getTools(),
       this.getHistory(),
-      this.getPresets()
+      this.getPresets(),
+      this.getAuditLog()
     ]);
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       app: 'doosan-tool-manager',
       totalTurrets: turrets.length,
       exportedAt: new Date().toISOString(),
@@ -249,6 +272,7 @@ export const storageService = {
       toolsCatalog,
       presets,
       history,
+      auditLog,
       preferences: this.getPreferences()
     };
   },
@@ -257,8 +281,18 @@ export const storageService = {
     return validateAndSanitizeBackup(rawPayload);
   },
 
+  // [CUIDADO]: Nunca apaga a trilha de auditoria local ao restaurar backup — faz merge deduplicado
   async applyValidatedBackup(sanitized) {
-    await idbDriver.replaceAllAtomic(sanitized);
+    const existingAudit = await this.getAuditLog();
+    const auditMap = new Map();
+    [...existingAudit, ...(sanitized.audit || [])].forEach((entry) => {
+      if (entry?.id) auditMap.set(entry.id, entry);
+    });
+    const mergedAudit = Array.from(auditMap.values())
+      .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')))
+      .slice(0, 1000);
+
+    await idbDriver.replaceAllAtomic({ ...sanitized, audit: mergedAudit });
     this.savePreferences(sanitized.preferences);
     notifyOtherTabs();
     logger.info('Backup JSON restaurado com segurança.', `${sanitized.turrets.length} torres`);

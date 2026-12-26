@@ -40,11 +40,12 @@ export function isValidHexColor(value) {
   return typeof value === 'string' && HEX_COLOR_RE.test(value.trim());
 }
 
-// [LÓGICA]: Normaliza texto para buscas sem diferenciar acentos ou maiúsculas
+// [LÓGICA]: Normaliza texto para buscas (ignora acentos, maiúsculas e unifica ',' e '.' para medidas como 2.7 / 2,7)
 export function normalizeText(value) {
   return String(value ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/,/g, '.')
     .toLowerCase()
     .trim();
 }
@@ -88,6 +89,23 @@ export function downloadJsonFile(data, filename) {
   const blob = new Blob([jsonText], {
     type: 'application/json;charset=utf-8'
   });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadTextFile(text, filename, mime = 'text/csv;charset=utf-8') {
+  const cleanMime = mime.split(';')[0].trim();
+  if (typeof window.AndroidBackupBridge?.shareFile === 'function') {
+    const ok = window.AndroidBackupBridge.shareFile(filename, text, cleanMime);
+    if (ok) return;
+  }
+  const blob = new Blob([text], { type: mime });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

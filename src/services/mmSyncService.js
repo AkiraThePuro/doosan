@@ -17,6 +17,7 @@ let sseReconnectTimer = null;
 let eventSource = null;
 let payloadProvider = null;
 let onRemoteCommand = null;
+let onUnreadMessages = null;
 let listeners = [];
 let inFlight = false;
 let pendingResync = false;
@@ -304,6 +305,15 @@ export const mmSyncService = {
       }
       emit();
 
+      // [LÓGICA]: Entrega garantida de Recados/Advertências como Pop-up automático em qualquer tela!
+      if (Array.isArray(data.unreadMessages) && data.unreadMessages.length > 0 && onUnreadMessages) {
+        try {
+          await onUnreadMessages(data.unreadMessages);
+        } catch {
+          // Ignora
+        }
+      }
+
       // [LÓGICA]: Aplica comandos M30 com deduplicação local e agenda ACK p/ o próximo sync
       if (Array.isArray(data.commands) && data.commands.length > 0 && onRemoteCommand) {
         const processedSet = new Set(loadIdList(PROCESSED_CMD_IDS_KEY));
@@ -343,9 +353,10 @@ export const mmSyncService = {
     }
   },
 
-  start({ getPayload, onCommand }) {
+  start({ getPayload, onCommand, onUnread }) {
     payloadProvider = getPayload;
     onRemoteCommand = onCommand;
+    onUnreadMessages = onUnread || null;
 
     // [LÓGICA]: Permite pareamento direto via link ?mm=http://192.168.x.x:3840
     try {
@@ -369,7 +380,7 @@ export const mmSyncService = {
     if (!heartbeatTimer) {
       heartbeatTimer = setInterval(() => {
         if (this.getServerUrl()) this.syncNow();
-      }, 8000);
+      }, 4000);
     }
 
     window.addEventListener('online', () => {

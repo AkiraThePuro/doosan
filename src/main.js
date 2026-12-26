@@ -38,6 +38,7 @@ import { renderCatalogView } from './components/catalogView.js';
 import { renderEventsView } from './components/eventsView.js';
 import { renderLeadershipView } from './components/leadershipView.js';
 import { renderOwnerPanel } from './components/ownerPanel.js';
+import { openMessageAlertModal } from './components/messageAlertModal.js';
 
 const headerEl = document.getElementById('app-header');
 const viradaBannerEl = document.getElementById('virada-banner');
@@ -225,6 +226,15 @@ async function reloadFromStorage() {
   renderAll();
 }
 
+function showNextUnreadPopupIfReady() {
+  if (document.getElementById('mm-popup-overlay')) return;
+  if (document.getElementById('intro-splash') || document.getElementById('operator-gate')) return;
+  const unread = eventsService.getUnreadMessages()[0];
+  if (unread) {
+    openMessageAlertModal(modalRootEl, unread, handlers);
+  }
+}
+
 async function bootstrap() {
   logger.attachGlobalHandlers();
 
@@ -324,15 +334,25 @@ async function bootstrap() {
         auditLog: state.auditLog
       };
     },
-    onCommand: (cmd) => handlers.onApplyRemoteCncCommand(cmd)
+    onCommand: (cmd) => handlers.onApplyRemoteCncCommand(cmd),
+    onUnread: (unreadList) => {
+      let added = false;
+      for (const msg of unreadList) {
+        if (eventsService.addIncomingMessage(msg)) added = true;
+      }
+      state.leaderMessages = eventsService.getMessages();
+      if (added) renderBottomNav(navEl, state, handlers);
+      showNextUnreadPopupIfReady();
+    }
   });
 
   // [LÓGICA]: Intro aguarda o toque do usuário e em seguida exige matrícula de operador
   playIntroSplash(() => {
     renderOperatorGate(state, handlers);
+    showNextUnreadPopupIfReady();
   });
 
-  // [LÓGICA]: Cronômetro ao vivo de 1 segundo para Modo Virada e Saída Ativa de Máquina
+  // [LÓGICA]: Cronômetro ao vivo de 1 segundo para Modo Virada, Saída Ativa e verificação de Pop-up pendente
   setInterval(() => {
     if (state.virada?.active) {
       renderViradaBanner(handlers);
@@ -343,6 +363,7 @@ async function bootstrap() {
         clockEl.textContent = formatDuration(Math.max(0, Date.now() - Date.parse(state.activeExit.startedAt)));
       }
     }
+    showNextUnreadPopupIfReady();
   }, 1000);
 
   logger.info('Aplicativo Doosan (Perto S.A.) v3.0 pronto para uso.');

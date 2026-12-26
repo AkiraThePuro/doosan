@@ -9,6 +9,9 @@ import { iconSvg } from './icons.js';
 
 export function renderBottomNav(container, state, handlers) {
   const visibleTabs = APP_CONTENT.tabs.filter((tab) => {
+    if (tab.id === 'presets' && !state.preferences.features.enablePresets) {
+      return false;
+    }
     if (tab.id === 'history' && !state.preferences.features.enableHistory) {
       return false;
     }

@@ -4,15 +4,16 @@
 // ============================================================================
 
 export const APP_CONTENT = {
-  // [EDITE AQUI]: Identidade exibida no topo e nos arquivos de backup
+  // [EDITE AQUI]: Identidade corporativa (Perto + Doosan)
+  companyName: 'Perto',
+  companyTagline: 'Tecnologia para Bancos e Varejo',
   appName: 'Doosan',
   appBadge: 'T1–T50',
   appSubtitle: 'Magazine de Ferramentas CNC',
   defaultAccentColor: '#f97316',
-  backupFilePrefix: 'doosan-backup',
+  backupFilePrefix: 'perto-doosan-backup',
 
-  // [EDITE AQUI]: Quantidade total de torres/posições do magazine
-  // [CUIDADO]: Aumentar este valor cria automaticamente as torres faltantes no boot
+  // [EDITE AQUI]: Quantidade inicial de torres no 1º acesso (pode adicionar/deletar no app)
   totalTurrets: 50,
   turretPrefix: 'T',
 
@@ -20,9 +21,10 @@ export const APP_CONTENT = {
   maxHistoryItems: 200,
   maxBackupBytes: 2 * 1024 * 1024, // 2 MB
 
-  // [EDITE AQUI]: Nomes das abas da barra inferior (Bottom Navigation)
+  // [EDITE AQUI]: Nomes das abas da barra inferior / barra lateral do tablet
   tabs: [
     { id: 'turrets', label: 'Torres', icon: 'grid' },
+    { id: 'presets', label: 'Presets', icon: 'layers' },
     { id: 'catalog', label: 'Catálogo', icon: 'wrench' },
     { id: 'history', label: 'Histórico', icon: 'clock' },
     { id: 'owner', label: 'Controle', icon: 'sliders' }
@@ -41,7 +43,9 @@ export const APP_CONTENT = {
     mounted: 'Montada',
     updated: 'Atualizada',
     cleared: 'Esvaziada',
-    swapped: 'Trocada (Swap)'
+    swapped: 'Trocada (Swap)',
+    turret_added: 'Torre Criada',
+    turret_deleted: 'Torre Excluída'
   },
 
   // [EDITE AQUI]: Filtros rápidos da tela de torres
@@ -79,6 +83,7 @@ export const APP_CONTENT = {
   // [EDITE AQUI]: Presets de cor de destaque disponíveis no Painel do Dono
   accentPresets: [
     { name: 'Laranja Doosan', primary: '#f97316', hover: '#fb923c' },
+    { name: 'Azul Perto', primary: '#005ca9', hover: '#0284c7' },
     { name: 'Azul Usinagem', primary: '#3b82f6', hover: '#60a5fa' },
     { name: 'Verde CNC', primary: '#10b981', hover: '#34d399' },
     { name: 'Amarelo Alerta', primary: '#eab308', hover: '#facc15' },

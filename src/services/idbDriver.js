@@ -7,8 +7,8 @@
 import { logger } from './loggerService.js';
 
 const DB_NAME = 'doosan_tool_manager_db';
-const DB_VERSION = 1;
-const STORES = ['turrets', 'tools', 'history'];
+const DB_VERSION = 2;
+const STORES = ['turrets', 'tools', 'history', 'presets'];
 const FALLBACK_KEY = 'doosan_fallback_db_v1';
 
 let dbInstance = null;
@@ -17,9 +17,9 @@ let fallbackMode = false;
 function readFallback() {
   try {
     const raw = localStorage.getItem(FALLBACK_KEY);
-    return raw ? JSON.parse(raw) : { turrets: [], tools: [], history: [] };
+    return raw ? JSON.parse(raw) : { turrets: [], tools: [], history: [], presets: [] };
   } catch {
-    return { turrets: [], tools: [], history: [] };
+    return { turrets: [], tools: [], history: [], presets: [] };
   }
 }
 
@@ -197,16 +197,21 @@ export const idbDriver = {
   },
 
   // [CUIDADO]: Transação multi-store ATÔMICA — ou grava tudo, ou faz rollback completo
-  async replaceAllAtomic({ turrets, tools, history }) {
+  async replaceAllAtomic({ turrets, tools, history, presets = [] }) {
     const db = await ensureDb();
     if (!db) {
-      writeFallback({ turrets: [...turrets], tools: [...tools], history: [...history] });
+      writeFallback({
+        turrets: [...turrets],
+        tools: [...tools],
+        history: [...history],
+        presets: [...presets]
+      });
       return;
     }
 
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORES, 'readwrite');
-      const map = { turrets, tools, history };
+      const map = { turrets, tools, history, presets };
 
       STORES.forEach((storeName) => {
         const store = tx.objectStore(storeName);

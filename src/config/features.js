@@ -5,6 +5,9 @@
 // ============================================================================
 
 export const DEFAULT_FEATURES = {
+  // [EDITE AQUI]: Exibe aba de Presets (peças e ferramentas necessárias)
+  enablePresets: true,
+
   // [EDITE AQUI]: Exibe e registra o histórico de trocas de ferramentas
   enableHistory: true,
 
@@ -29,6 +32,11 @@ export const DEFAULT_FEATURES = {
 
 // [EDITE AQUI]: Descrição amigável exibida no Painel de Controle do Dono
 export const FEATURE_METADATA = [
+  {
+    key: 'enablePresets',
+    title: 'Aba Presets de Peças',
+    description: 'Salva receitas de peças com ferramentas do catálogo ou manuais.'
+  },
   {
     key: 'enableHistory',
     title: 'Histórico de Trocas',

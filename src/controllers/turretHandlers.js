@@ -3,12 +3,14 @@
 // [CUIDADO]: Todas as escritas persistem no IndexedDB ANTES de atualizar a UI.
 // ============================================================================
 
-import { storageService } from '../services/storageService.js';
+import { createDefaultTurret, storageService } from '../services/storageService.js';
 import { logger } from '../services/loggerService.js';
 import { showToast } from '../utils/helpers.js';
 import { updateTurretResults } from '../components/turretGrid.js';
 import { updateCatalogResults } from '../components/catalogView.js';
+import { updatePresetResults } from '../components/presetsView.js';
 import { openTurretModal } from '../components/turretModal.js';
+import { openAddTurretModal } from '../components/addTurretModal.js';
 import { openConfirmModal } from '../components/confirmModal.js';
 
 export function createTurretHandlers({ state, modalRootEl, renderAll, persistPrefs, getAllHandlers }) {
@@ -37,6 +39,125 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
     onOpenTurret: (turretId) => {
       const turret = state.turrets.find((t) => t.id === turretId);
       if (turret) openTurretModal(modalRootEl, turret, state, getAllHandlers());
+    },
+
+    onOpenAddTurret: () => {
+      openAddTurretModal(modalRootEl, state, getAllHandlers());
+    },
+
+    onCreateTurret: async (turretNumber) => {
+      const id = Number(turretNumber);
+      if (!Number.isInteger(id) || id < 1 || id > 999) {
+        showToast('Escolha um número inteiro entre 1 e 999.', 'error');
+        return false;
+      }
+      if (state.turrets.some((t) => t.id === id)) {
+        showToast(`A torre T${id} já existe.`, 'error');
+        return false;
+      }
+
+      const nextTurret = createDefaultTurret(id);
+      try {
+        await storageService.saveTurret(nextTurret);
+        state.turrets = await storageService.getTurrets();
+        state.lastUpdatedTurretIds = [id];
+        if (state.preferences.features.enableHistory) {
+          await storageService.addHistory({
+            turretCode: nextTurret.code,
+            action: 'turret_added',
+            previousTool: null,
+            newTool: 'Nova posição no magazine'
+          });
+          state.history = await storageService.getHistory();
+        }
+        renderAll();
+        showToast(`Torre ${nextTurret.code} adicionada!`, 'success');
+        return true;
+      } catch (err) {
+        logger.error(`Erro ao criar torre T${id}`, err.message);
+        showToast('Não foi possível criar a torre.', 'error');
+        return false;
+      }
+    },
+
+    onDeleteTurret: async (turretId) => {
+      if (state.turrets.length <= 1) {
+        showToast('Mantenha pelo menos 1 torre no aplicativo.', 'error');
+        return;
+      }
+      const target = state.turrets.find((t) => t.id === turretId);
+      if (!target) return;
+      const mountedName = getToolNameById(target.toolId);
+
+      const confirmed = await openConfirmModal(modalRootEl, {
+        title: `Excluir Torre ${target.code}`,
+        message: mountedName
+          ? `A torre ${target.code} está com "${mountedName}" montada. Deseja realmente excluir esta torre do magazine?`
+          : `Deseja excluir permanentemente a torre ${target.code} do aplicativo?`,
+        confirmLabel: `Excluir ${target.code}`,
+        danger: true
+      });
+      if (!confirmed) return;
+
+      try {
+        await storageService.deleteTurret(target.id);
+        state.turrets = await storageService.getTurrets();
+        if (state.preferences.features.enableHistory) {
+          await storageService.addHistory({
+            turretCode: target.code,
+            action: 'turret_deleted',
+            previousTool: mountedName || 'Vazia',
+            newTool: 'Torre removida'
+          });
+          state.history = await storageService.getHistory();
+        }
+        renderAll();
+        showToast(`Torre ${target.code} excluída.`, 'info');
+      } catch (err) {
+        logger.error(`Erro ao excluir torre ${target.code}`, err.message);
+        showToast('Falha ao excluir torre.', 'error');
+      }
+    },
+
+    onSearchPresets: (value, container) => {
+      state.presetSearch = value;
+      updatePresetResults(container, state);
+    },
+
+    onSavePreset: async (preset) => {
+      try {
+        await storageService.savePreset(preset);
+        state.presets = await storageService.getPresets();
+        renderAll();
+        showToast(`Preset "${preset.partName}" salvo!`, 'success');
+        return true;
+      } catch (err) {
+        logger.error('Erro ao salvar preset', err.message);
+        showToast('Não foi possível salvar o preset.', 'error');
+        return false;
+      }
+    },
+
+    onDeletePreset: async (presetId) => {
+      const target = state.presets.find((p) => p.id === presetId);
+      if (!target) return;
+      const confirmed = await openConfirmModal(modalRootEl, {
+        title: 'Excluir Preset de Peça',
+        message: `Deseja excluir o preset "${target.partName}"?`,
+        confirmLabel: 'Excluir',
+        danger: true
+      });
+      if (!confirmed) return;
+
+      try {
+        await storageService.deletePreset(presetId);
+        state.presets = await storageService.getPresets();
+        renderAll();
+        showToast('Preset excluído.', 'info');
+      } catch (err) {
+        logger.error('Erro ao excluir preset', err.message);
+        showToast('Falha ao excluir preset.', 'error');
+      }
     },
 
     onSaveTurret: async (turretId, changes) => {

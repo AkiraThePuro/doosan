@@ -58,6 +58,9 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
       let nextViewMode = state.preferences.viewMode;
 
       // [LÓGICA]: Evita deixar a interface presa em filtros/modos desativados
+      if (key === 'enablePresets' && !enabled && state.activeTab === 'presets') {
+        state.activeTab = 'turrets';
+      }
       if (key === 'enableHistory' && !enabled && state.activeTab === 'history') {
         state.activeTab = 'turrets';
       }
@@ -132,6 +135,7 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
         const details = [
           `Data do backup: ${summary.exportedAt ? formatDateTime(summary.exportedAt) : 'Não informada'}`,
           `Torres ocupadas: ${summary.occupiedTurrets} de ${summary.totalTurrets}`,
+          `Presets de peças: ${summary.totalPresets || 0}`,
           `Ferramentas no catálogo: ${summary.totalTools}`,
           `Registros de histórico: ${summary.totalHistory}`,
           ...summary.warnings
@@ -149,6 +153,7 @@ export function createOwnerHandlers({ state, modalRootEl, renderAll, refreshStor
         await storageService.applyValidatedBackup(sanitized);
         state.turrets = await storageService.getTurrets();
         state.tools = await storageService.getTools();
+        state.presets = await storageService.getPresets();
         state.history = await storageService.getHistory();
         state.preferences = storageService.getPreferences();
         state.logs = logger.getAll();

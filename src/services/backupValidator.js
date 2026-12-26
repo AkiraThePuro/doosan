@@ -1,5 +1,5 @@
 // ============================================================================
-// VALIDADOR E SANITIZADOR DE BACKUP JSON
+// VALIDADOR E SANITIZADOR DE BACKUP JSON (TORRES DINÂMICAS + PRESETS)
 // [CUIDADO]: Protege contra JSON malformado, referências órfãs, CSS Injection
 // e Prototype Pollution antes de gravar no banco local.
 // ============================================================================
@@ -10,37 +10,31 @@ import { TOOL_CATEGORIES } from '../config/defaultTools.js';
 import { isValidHexColor, sanitizeCssColor } from '../utils/helpers.js';
 
 const VALID_STATUSES = new Set(['ok', 'warn', 'danger', 'empty']);
-const VALID_ACTIONS = new Set(['mounted', 'updated', 'cleared', 'swapped']);
+const VALID_ACTIONS = new Set([
+  'mounted',
+  'updated',
+  'cleared',
+  'swapped',
+  'turret_added',
+  'turret_deleted'
+]);
 
 function safeStr(value, maxLen = 180) {
   return typeof value === 'string' ? value.trim().slice(0, maxLen) : '';
 }
 
-function buildEmptyTurret(id) {
-  return {
-    id,
-    code: `${APP_CONTENT.turretPrefix}${id}`,
-    toolId: null,
-    customSpec: '',
-    offsetInfo: `H${String(id).padStart(2, '0')} / D${String(id).padStart(2, '0')}`,
-    status: 'empty',
-    notes: '',
-    updatedAt: null
-  };
-}
-
-// [LÓGICA]: Valida e higieniza um backup JSON retornando dados prontos + resumo de confirmação
+// [LÓGICA]: Valida e higieniza um backup JSON retornando dados prontos + resumo
 export function validateAndSanitizeBackup(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('Arquivo JSON inválido.');
   }
 
   if (payload.app && payload.app !== 'doosan-tool-manager') {
-    throw new Error('Este arquivo não pertence ao aplicativo Doosan T1–T50.');
+    throw new Error('Este arquivo não pertence ao aplicativo Doosan.');
   }
 
   if (!Array.isArray(payload.turrets) || payload.turrets.length === 0) {
-    throw new Error('O backup não contém a lista de torres (T1–T50).');
+    throw new Error('O backup não contém a lista de torres.');
   }
 
   if (!Array.isArray(payload.toolsCatalog)) {
@@ -67,23 +61,12 @@ export function validateAndSanitizeBackup(payload) {
   }
   const tools = Array.from(toolMap.values());
 
-  // 2) Reconstrói todas as torres 1..totalTurrets sem lacunas e sem referências órfãs
-  const incomingTurrets = new Map();
+  // 2) Higieniza torres preservando adições/exclusões dinâmicas (IDs 1..999)
+  const turretMap = new Map();
+  let orphanCleared = 0;
   for (const raw of payload.turrets) {
     const id = Number(raw?.id);
-    if (Number.isInteger(id) && id >= 1 && id <= APP_CONTENT.totalTurrets) {
-      incomingTurrets.set(id, raw);
-    }
-  }
-
-  let orphanCleared = 0;
-  const turrets = [];
-  for (let i = 1; i <= APP_CONTENT.totalTurrets; i += 1) {
-    const raw = incomingTurrets.get(i);
-    if (!raw) {
-      turrets.push(buildEmptyTurret(i));
-      continue;
-    }
+    if (!Number.isInteger(id) || id < 1 || id > 999) continue;
 
     let toolId = safeStr(raw.toolId, 80) || null;
     if (toolId && !toolMap.has(toolId)) {
@@ -98,23 +81,57 @@ export function validateAndSanitizeBackup(payload) {
         : 'ok'
       : 'empty';
 
-    turrets.push({
-      id: i,
-      code: `${APP_CONTENT.turretPrefix}${i}`,
+    turretMap.set(id, {
+      id,
+      code: `${APP_CONTENT.turretPrefix}${id}`,
       toolId,
       customSpec: toolId ? safeStr(raw.customSpec, 140) : '',
-      offsetInfo: safeStr(raw.offsetInfo, 40) || `H${String(i).padStart(2, '0')} / D${String(i).padStart(2, '0')}`,
+      offsetInfo:
+        safeStr(raw.offsetInfo, 40) || `H${String(id).padStart(2, '0')} / D${String(id).padStart(2, '0')}`,
       status,
       notes: safeStr(raw.notes, 300),
       updatedAt: safeStr(raw.updatedAt, 40) || null
     });
   }
 
+  const turrets = Array.from(turretMap.values()).sort((a, b) => a.id - b.id);
+  if (turrets.length === 0) {
+    throw new Error('Nenhuma torre válida encontrada no backup.');
+  }
+
   if (orphanCleared > 0) {
     warnings.push(`${orphanCleared} torre(s) com ferramenta inexistente foram limpas.`);
   }
 
-  // 3) Higieniza histórico respeitando o limite configurado
+  // 3) Higieniza presets de peças (suporta ferramentas do catálogo e manuais)
+  const rawPresets = Array.isArray(payload.presets) ? payload.presets : [];
+  const presets = rawPresets
+    .filter((p) => p && typeof p === 'object' && safeStr(p.partName, 120))
+    .slice(0, 300)
+    .map((p, idx) => {
+      const reqTools = Array.isArray(p.tools) ? p.tools : [];
+      const cleanTools = reqTools
+        .filter((item) => item && typeof item === 'object' && safeStr(item.name, 140))
+        .slice(0, 60)
+        .map((item) => ({
+          toolId: safeStr(item.toolId, 80) || null,
+          name: safeStr(item.name, 140),
+          spec: safeStr(item.spec, 140),
+          turretHint: safeStr(item.turretHint, 20),
+          isManual: Boolean(item.isManual || !item.toolId)
+        }));
+
+      return {
+        id: safeStr(p.id, 60) || `preset_imp_${Date.now()}_${idx}`,
+        partName: safeStr(p.partName, 120),
+        partCode: safeStr(p.partCode, 60),
+        notes: safeStr(p.notes, 300),
+        tools: cleanTools,
+        updatedAt: safeStr(p.updatedAt, 40) || new Date().toISOString()
+      };
+    });
+
+  // 4) Higieniza histórico respeitando o limite configurado
   const rawHistory = Array.isArray(payload.history) ? payload.history : [];
   const history = rawHistory
     .filter((item) => item && typeof item === 'object')
@@ -128,7 +145,7 @@ export function validateAndSanitizeBackup(payload) {
       timestamp: safeStr(item.timestamp, 40) || new Date().toISOString()
     }));
 
-  // 4) Whitelist estrita de preferências (anti-Prototype Pollution)
+  // 5) Whitelist estrita de preferências (anti-Prototype Pollution)
   const rawPrefs = payload.preferences && typeof payload.preferences === 'object' ? payload.preferences : {};
   const cleanFeatures = { ...DEFAULT_FEATURES };
   if (rawPrefs.features && typeof rawPrefs.features === 'object') {
@@ -155,12 +172,13 @@ export function validateAndSanitizeBackup(payload) {
   };
 
   return {
-    sanitized: { turrets, tools, history, preferences },
+    sanitized: { turrets, tools, history, presets, preferences },
     summary: {
       exportedAt: safeStr(payload.exportedAt, 40) || null,
       occupiedTurrets: turrets.filter((t) => Boolean(t.toolId)).length,
       totalTurrets: turrets.length,
       totalTools: tools.length,
+      totalPresets: presets.length,
       totalHistory: history.length,
       warnings
     }

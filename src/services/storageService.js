@@ -66,24 +66,24 @@ export const storageService = {
       this.savePreferences({ ...prefs, catalogVersion: CATALOG_SCHEMA_VERSION });
     }
 
-    // Garante todas as torres 1..totalTurrets incrementalmente e reconcilia toolId órfãos
+    // Cria torres iniciais apenas no 1º acesso (respeita torres adicionadas ou excluídas pelo operador)
     const toolIds = new Set(tools.map((t) => t.id));
     const existingTurrets = await this.getTurrets();
-    const existingMap = new Map(existingTurrets.map((t) => [t.id, t]));
-    const toPersist = [];
-
-    for (let i = 1; i <= APP_CONTENT.totalTurrets; i += 1) {
-      const current = existingMap.get(i);
-      if (!current) {
-        toPersist.push(createDefaultTurret(i));
-      } else if (current.toolId && !toolIds.has(current.toolId)) {
-        toPersist.push({ ...current, toolId: null, status: 'empty' });
+    if (existingTurrets.length === 0) {
+      const initial = [];
+      for (let i = 1; i <= APP_CONTENT.totalTurrets; i += 1) {
+        initial.push(createDefaultTurret(i));
       }
-    }
-
-    if (toPersist.length > 0) {
-      await idbDriver.putMany('turrets', toPersist);
-      logger.info('Torres sincronizadas.', `${toPersist.length} registro(s) ajustado(s)`);
+      await idbDriver.putMany('turrets', initial);
+      logger.info(`Torres iniciais T1–T${APP_CONTENT.totalTurrets} criadas.`);
+    } else {
+      const orphans = existingTurrets
+        .filter((t) => t.toolId && !toolIds.has(t.toolId))
+        .map((t) => ({ ...t, toolId: null, status: 'empty' }));
+      if (orphans.length > 0) {
+        await idbDriver.putMany('turrets', orphans);
+        logger.info('Referências órfãs limpas.', `${orphans.length} torre(s)`);
+      }
     }
 
     // Solicita armazenamento persistente (sem bloquear boot)
@@ -118,6 +118,26 @@ export const storageService = {
 
   async saveTurrets(turrets) {
     await idbDriver.putMany('turrets', turrets);
+    notifyOtherTabs();
+  },
+
+  async deleteTurret(turretId) {
+    await idbDriver.deleteKey('turrets', Number(turretId));
+    notifyOtherTabs();
+  },
+
+  async getPresets() {
+    const items = await idbDriver.getAll('presets');
+    return items.sort((a, b) => String(a.partName || '').localeCompare(String(b.partName || ''), 'pt-BR'));
+  },
+
+  async savePreset(preset) {
+    await idbDriver.putMany('presets', [preset]);
+    notifyOtherTabs();
+  },
+
+  async deletePreset(presetId) {
+    await idbDriver.deleteKey('presets', presetId);
     notifyOtherTabs();
   },
 
@@ -209,18 +229,20 @@ export const storageService = {
   },
 
   async exportBackup() {
-    const [turrets, toolsCatalog, history] = await Promise.all([
+    const [turrets, toolsCatalog, history, presets] = await Promise.all([
       this.getTurrets(),
       this.getTools(),
-      this.getHistory()
+      this.getHistory(),
+      this.getPresets()
     ]);
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       app: 'doosan-tool-manager',
-      totalTurrets: APP_CONTENT.totalTurrets,
+      totalTurrets: turrets.length,
       exportedAt: new Date().toISOString(),
       turrets,
       toolsCatalog,
+      presets,
       history,
       preferences: this.getPreferences()
     };
@@ -238,10 +260,11 @@ export const storageService = {
   },
 
   async getStorageStats() {
-    const [turrets, tools, history] = await Promise.all([
+    const [turrets, tools, history, presets] = await Promise.all([
       this.getTurrets(),
       this.getTools(),
-      this.getHistory()
+      this.getHistory(),
+      this.getPresets()
     ]);
     const toolIds = new Set(tools.map((t) => t.id));
 
@@ -263,6 +286,7 @@ export const storageService = {
       occupiedTurrets: turrets.filter((t) => Boolean(t.toolId && toolIds.has(t.toolId))).length,
       totalTurrets: turrets.length,
       totalTools: tools.length,
+      totalPresets: presets.length,
       totalHistory: history.length,
       usageBytes,
       quotaBytes

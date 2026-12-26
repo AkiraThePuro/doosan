@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Doosan T1–T50 | Controle de Ferramentas",
-  "short_name": "Doosan T1-50",
-  "description": "Aplicativo open source e offline para controle das 50 torres (T1 a T50) da máquina CNC Doosan em celulares e tablets.",
+  "name": "Perto | Doosan T1–T50",
+  "short_name": "Perto Doosan",
+  "description": "Aplicativo corporativo Perto (open source e offline) para controle de torres e presets da máquina CNC Doosan.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -18,6 +18,13 @@
       "short_name": "Torres",
       "description": "Abrir painel principal das 50 torres da Doosan",
       "url": "./#turrets",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Presets de Peças",
+      "short_name": "Presets",
+      "description": "Consultar peças e ferramentas necessárias",
+      "url": "./#presets",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {

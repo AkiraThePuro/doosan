@@ -22,6 +22,7 @@ import { createAppHandlers } from './controllers/appHandlers.js';
 import { renderHeader } from './components/header.js';
 import { renderBottomNav } from './components/bottomNav.js';
 import { renderTurretGrid } from './components/turretGrid.js';
+import { renderPresetsView } from './components/presetsView.js';
 import { renderCatalogView } from './components/catalogView.js';
 import { renderHistoryView } from './components/historyView.js';
 import { renderOwnerPanel } from './components/ownerPanel.js';
@@ -36,6 +37,7 @@ const state = {
   activeTab: 'turrets',
   turrets: [],
   tools: [],
+  presets: [],
   history: [],
   logs: logger.getAll(),
   preferences: storageService.getPreferences(),
@@ -44,6 +46,7 @@ const state = {
   turretSearch: '',
   turretFilter: 'all',
   catalogSearch: '',
+  presetSearch: '',
   lastUpdatedTurretIds: [],
   animateNextTab: true
 };
@@ -89,6 +92,8 @@ function renderAll() {
 
   if (state.activeTab === 'turrets') {
     renderTurretGrid(mainEl, state, handlers);
+  } else if (state.activeTab === 'presets') {
+    renderPresetsView(mainEl, state, handlers);
   } else if (state.activeTab === 'catalog') {
     renderCatalogView(mainEl, state, handlers);
   } else if (state.activeTab === 'history') {
@@ -110,6 +115,7 @@ handlers = createAppHandlers({ state, modalRootEl, renderAll, refreshStorageStat
 async function reloadFromStorage() {
   state.turrets = await storageService.getTurrets();
   state.tools = await storageService.getTools();
+  state.presets = await storageService.getPresets();
   state.history = await storageService.getHistory();
   state.preferences = storageService.getPreferences();
   state.logs = logger.getAll();
@@ -121,9 +127,9 @@ async function reloadFromStorage() {
 async function bootstrap() {
   logger.attachGlobalHandlers();
 
-  // [LÓGICA]: Respeita atalhos do ícone instalado no celular/tablet (#turrets, #catalog, #owner)
+  // [LÓGICA]: Respeita atalhos do ícone instalado no celular/tablet (#turrets, #presets, #catalog, #owner)
   const initialHash = window.location.hash.replace('#', '');
-  if (['turrets', 'catalog', 'history', 'owner'].includes(initialHash)) {
+  if (['turrets', 'presets', 'catalog', 'history', 'owner'].includes(initialHash)) {
     state.activeTab = initialHash;
   }
 

@@ -169,17 +169,25 @@ export function renderTurretGrid(container, state, handlers) {
             .join('')}
         </div>
 
-        ${
-          features.enableViewModeToggle
-            ? `<button
-                type="button"
-                class="btn btn--secondary btn--sm"
-                data-action="toggle-view"
-                aria-label="Alternar visualização entre grade e lista"
-                title="${viewMode === 'grid' ? 'Ver em Lista' : 'Ver em Grade'}"
-              >${iconSvg(viewMode === 'grid' ? 'list' : 'grid')}</button>`
-            : ''
-        }
+        <div class="toolbar-actions">
+          <button
+            type="button"
+            class="btn btn--primary btn--sm btn--nowrap"
+            data-action="add-turret"
+            title="Adicionar nova torre ao magazine"
+          >${iconSvg('plus')}<span>Torre</span></button>
+          ${
+            features.enableViewModeToggle
+              ? `<button
+                  type="button"
+                  class="btn btn--secondary btn--sm"
+                  data-action="toggle-view"
+                  aria-label="Alternar visualização entre grade e lista"
+                  title="${viewMode === 'grid' ? 'Ver em Lista' : 'Ver em Grade'}"
+                >${iconSvg(viewMode === 'grid' ? 'list' : 'grid')}</button>`
+              : ''
+          }
+        </div>
       </div>
     </section>
 
@@ -201,6 +209,10 @@ export function renderTurretGrid(container, state, handlers) {
 
   container.querySelectorAll('[data-filter]').forEach((btn) => {
     btn.addEventListener('click', () => handlers.onFilterTurrets(btn.dataset.filter));
+  });
+
+  container.querySelector('[data-action="add-turret"]')?.addEventListener('click', () => {
+    handlers.onOpenAddTurret();
   });
 
   container.querySelector('[data-action="toggle-view"]')?.addEventListener('click', () => {

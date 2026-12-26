@@ -42,6 +42,29 @@
   min-width: 0;
 }
 
+.brand__icon-img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: contain;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 92, 169, 0.35);
+}
+
+.header-company-logo {
+  display: none;
+  height: 30px;
+  width: auto;
+  object-fit: contain;
+  margin-right: 6px;
+}
+
+@media (min-width: 480px) {
+  .header-company-logo {
+    display: block;
+  }
+}
+
 .brand__logo {
   width: 38px;
   height: 38px;

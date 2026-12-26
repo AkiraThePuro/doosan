@@ -223,6 +223,14 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
                 </div>`
               : ''
           }
+
+          <div class="panel-card panel-card--compact">
+            <div class="panel-card__title panel-card__title--sm">Gerenciar Posição no Magazine</div>
+            <button type="button" class="btn btn--danger btn--block btn--sm" data-action="delete-turret">
+              ${iconSvg('trash')}
+              <span>Excluir Torre ${escapeHtml(turret.code)} do App</span>
+            </button>
+          </div>
         </div>
 
         <div class="modal-footer">
@@ -331,5 +339,13 @@ export function openTurretModal(modalRoot, turret, state, handlers) {
     } finally {
       if (modalRoot.innerHTML) setBusyState(false);
     }
+  });
+
+  modalRoot.querySelector('[data-action="delete-turret"]')?.addEventListener('click', async () => {
+    if (busy) return;
+    close();
+    setTimeout(() => {
+      handlers.onDeleteTurret(turret.id);
+    }, 200);
   });
 }

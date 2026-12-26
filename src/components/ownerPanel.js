@@ -30,6 +30,7 @@ export function renderOwnerPanel(container, state, handlers) {
   const logs = state.logs || [];
   const openSource = APP_CONTENT.openSource;
   const hasRepoUrl = typeof openSource.repoUrl === 'string' && /^https:\/\//i.test(openSource.repoUrl);
+  const companyLogoSrc = themeMode === 'light' ? './icons/perto-logo.png' : './icons/perto-logo-white.png';
 
   container.innerHTML = `
     <div class="tablet-split tablet-split--dashboard">
@@ -94,8 +95,8 @@ export function renderOwnerPanel(container, state, handlers) {
           <div class="stat-box__value stat-box__value--sm">${escapeHtml(formatBytes(stats.usageBytes))} • ${stats.isPersisted ? 'Persistente' : 'Padrão'}</div>
         </div>
         <div class="stat-box">
-          <div class="stat-box__label">Torres Ocupadas</div>
-          <div class="stat-box__value">${stats.occupiedTurrets}/${stats.totalTurrets}</div>
+          <div class="stat-box__label">Torres / Presets</div>
+          <div class="stat-box__value">${stats.occupiedTurrets}/${stats.totalTurrets} • ${stats.totalPresets ?? (state.presets?.length || 0)}p</div>
         </div>
         <div class="stat-box">
           <div class="stat-box__label">PWA / Offline</div>
@@ -189,7 +190,15 @@ export function renderOwnerPanel(container, state, handlers) {
     }
 
     <section class="panel-card panel-card--wide">
-      <h2 class="panel-card__title">5. Código Aberto, Segurança &amp; Instalação (Celular / Tablet)</h2>
+      <h2 class="panel-card__title">5. ${escapeHtml(APP_CONTENT.companyName)} • Código Aberto, Segurança &amp; Instalação</h2>
+      <div class="company-banner">
+        <img
+          src="${companyLogoSrc}"
+          alt="${escapeHtml(APP_CONTENT.companyName)} — ${escapeHtml(APP_CONTENT.companyTagline)}"
+          class="company-banner__logo"
+        />
+        <span class="company-banner__meta">Uso Corporativo Interno • Centro de Usinagem Doosan</span>
+      </div>
       <div class="security-badge-row">
         <span class="badge badge--ok">${escapeHtml(openSource.license)}</span>
         <span class="badge badge--ok">Zero Dependências</span>

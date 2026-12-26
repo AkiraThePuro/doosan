@@ -251,22 +251,33 @@ async function bootstrap() {
   mmSyncService.subscribe((nextSync) => {
     const prevConnected = state.mmSync?.connected;
     const prevProfilesV = state.mmSync?.profilesVersion;
+    const prevProfilesSig = state.mmSync?.profilesSignature || '';
     const prevCncSig = JSON.stringify(state.mmSync?.cncLive || {});
     const nextCncSig = JSON.stringify(nextSync?.cncLive || {});
     const prevErr = state.mmSync?.lastError || '';
+    const prevLeader = state.leader;
     state.mmSync = nextSync;
-    state.leader = leadershipService.getSession();
+    const nextLeader = leadershipService.getSession();
+    if (prevLeader && !nextLeader) {
+      leadershipService.logout();
+    }
+    state.leader = nextLeader;
+
+    const profilesChanged =
+      prevProfilesV !== nextSync.profilesVersion ||
+      prevProfilesSig !== (nextSync.profilesSignature || '');
 
     const activeTag = document.activeElement?.tagName;
     const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
-    if (prevConnected !== nextSync.connected) {
+    if (prevConnected !== nextSync.connected || (prevLeader && !nextLeader)) {
       renderHeader(headerEl, state, handlers);
     }
-    if (isTyping) return;
+    if (isTyping && !(prevLeader && !nextLeader)) return;
     if (
+      (prevLeader && !nextLeader) ||
       (state.activeTab === 'turrets' && prevCncSig !== nextCncSig) ||
-      (state.activeTab === 'owner' && (prevConnected !== nextSync.connected || prevErr !== (nextSync.lastError || '') || prevProfilesV !== nextSync.profilesVersion)) ||
-      (state.activeTab === 'leadership' && (prevConnected !== nextSync.connected || prevProfilesV !== nextSync.profilesVersion))
+      (state.activeTab === 'owner' && (prevConnected !== nextSync.connected || prevErr !== (nextSync.lastError || '') || profilesChanged)) ||
+      (state.activeTab === 'leadership' && (prevConnected !== nextSync.connected || profilesChanged))
     ) {
       renderAll();
     }

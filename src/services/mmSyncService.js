@@ -29,6 +29,7 @@ const status = {
   lastSyncAt: null,
   lastError: '',
   profilesVersion: 0,
+  profilesSignature: '',
   cncLive: {
     cncConnected: false,
     cncStatus: 'DESCONECTADA',
@@ -77,7 +78,7 @@ function emit() {
 }
 
 function saveCachedProfiles(profiles) {
-  if (!Array.isArray(profiles) || profiles.length === 0) return;
+  if (!Array.isArray(profiles)) return;
   try {
     localStorage.setItem(PROFILES_CACHE_KEY, JSON.stringify(profiles));
   } catch {
@@ -200,6 +201,29 @@ export const mmSyncService = {
     }
   },
 
+  async autoDiscover() {
+    const candidates = [];
+    try {
+      const host = window.location.hostname;
+      if (host && host !== 'localhost' && host !== '127.0.0.1') {
+        candidates.push(`http://${host}:3840`);
+      }
+    } catch {
+      // Ignora
+    }
+    candidates.push('http://localhost:3840', 'http://127.0.0.1:3840');
+
+    for (const candidate of Array.from(new Set(candidates))) {
+      const res = await this.testConnection(candidate);
+      if (res.ok && res.data?.app === 'MetalMaker-MM') {
+        this.setServerUrl(res.url);
+        await this.syncNow();
+        return { ok: true, url: res.url };
+      }
+    }
+    return { ok: false, error: 'M&M não encontrado automaticamente. Informe o IP do PC do Líder.' };
+  },
+
   async syncNow() {
     const url = this.getServerUrl();
     status.serverUrl = url;
@@ -257,8 +281,9 @@ export const mmSyncService = {
       if (pendingAudit.length > 0) {
         appendIdList(SYNCED_AUDIT_IDS_KEY, pendingAudit.map((e) => e.id), 1200);
       }
-      if (Array.isArray(data.profiles) && data.profiles.length > 0) {
+      if (Array.isArray(data.profiles)) {
         saveCachedProfiles(data.profiles);
+        status.profilesSignature = data.profiles.map((p) => `${p.id}:${p.pinHash || ''}`).join('|');
       }
 
       status.connected = true;
@@ -312,12 +337,24 @@ export const mmSyncService = {
   start({ getPayload, onCommand }) {
     payloadProvider = getPayload;
     onRemoteCommand = onCommand;
+
+    // [LÓGICA]: Permite pareamento direto via link ?mm=http://192.168.x.x:3840
+    try {
+      const paramUrl = new URLSearchParams(window.location.search).get('mm');
+      if (paramUrl) this.setServerUrl(paramUrl);
+    } catch {
+      // Ignora
+    }
+
     status.serverUrl = this.getServerUrl();
     status.configured = Boolean(status.serverUrl);
 
     if (status.configured) {
       connectSse();
       this.syncNow();
+    } else {
+      // [LÓGICA]: Tenta descobrir o M&M automaticamente na rede local / mesmo host!
+      this.autoDiscover().catch(() => {});
     }
 
     if (!heartbeatTimer) {

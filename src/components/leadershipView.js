@@ -107,7 +107,8 @@ export function updateLeadershipAuditList(container, state) {
 function renderNetflixProfilePicker(container, state, handlers) {
   const profiles = leadershipService.getAvailableProfiles();
   const picked = pickedNetflixProfileId ? profiles.find((p) => p.id === pickedNetflixProfileId) : null;
-  const mmConnected = Boolean(state.mmSync?.connected);
+  const mm = state.mmSync || {};
+  const mmConnected = Boolean(mm.connected);
   const isLight = state.preferences.themeMode === 'light';
   const wordmarkSrc = isLight ? './icons/perto-wordmark.png' : './icons/perto-wordmark-white.png';
 
@@ -115,16 +116,38 @@ function renderNetflixProfilePicker(container, state, handlers) {
     <section class="netflix-screen">
       <div class="netflix-screen__head">
         <img src="${wordmarkSrc}" alt="Perto S.A." style="height:26px;width:auto;margin-bottom:4px;" />
-        <span class="mm-sync-pill ${mmConnected ? 'mm-sync-pill--on' : 'mm-sync-pill--off'}">
-          ${mmConnected ? '● Sincronizado ao vivo com M&M' : '○ Perfis Locais (Conecte ao M&M em Controle)'}
-        </span>
+        <div class="swap-row" style="justify-content:center;flex-wrap:wrap;">
+          <span class="mm-sync-pill ${mmConnected ? 'mm-sync-pill--on' : 'mm-sync-pill--off'}">
+            ${mmConnected ? `● Conectado ao M&M (${escapeHtml(mm.serverUrl || '')})` : '○ Desconectado do M&M (Perfis Locais)'}
+          </span>
+          ${
+            mmConnected
+              ? `<button type="button" class="btn btn--secondary btn--sm" data-action="sync-mm-now">Atualizar</button>`
+              : ''
+          }
+        </div>
+        ${
+          !mmConnected
+            ? `<div class="swap-row" style="width:min(100%, 440px);margin-top:4px;">
+                <input
+                  type="text"
+                  id="quick-mm-url"
+                  placeholder="IP do M&M (ex: 192.168.0.107:3840)"
+                  value="${escapeHtml(mm.serverUrl || '')}"
+                  autocomplete="off"
+                />
+                <button type="button" class="btn btn--leader btn--sm btn--nowrap" data-action="quick-connect-mm">Conectar</button>
+                <button type="button" class="btn btn--secondary btn--sm btn--nowrap" data-action="quick-discover-mm">Detectar</button>
+              </div>`
+            : ''
+        }
         <h2 class="netflix-screen__title">
-          ${picked ? `Digite o PIN de ${escapeHtml(picked.name)}` : 'Quem está acessando?'}
+          ${picked ? `Digite o PIN de ${escapeHtml(picked.name)}` : 'Perfis de Sistema'}
         </h2>
         <p class="netflix-screen__sub">
           ${
             picked
-              ? 'Perfis e permissões gerenciados pela Central MetalMaker (M&M) da Perto S.A.'
+              ? 'Perfis de Sistema e permissões gerenciados pela Central MetalMaker (M&M) da Perto S.A.'
               : 'Selecione seu perfil de Liderança, Manutenção ou TI para abrir o painel exclusivo.'
           }
         </p>
@@ -185,6 +208,19 @@ function renderNetflixProfilePicker(container, state, handlers) {
       }
     </section>
   `;
+
+  container.querySelector('[data-action="sync-mm-now"]')?.addEventListener('click', () => {
+    handlers.onForceSyncMm();
+  });
+
+  container.querySelector('[data-action="quick-connect-mm"]')?.addEventListener('click', () => {
+    const val = container.querySelector('#quick-mm-url')?.value || '';
+    handlers.onConnectMmServer(val);
+  });
+
+  container.querySelector('[data-action="quick-discover-mm"]')?.addEventListener('click', () => {
+    handlers.onAutoDiscoverMm();
+  });
 
   container.querySelectorAll('[data-netflix-pick]').forEach((btn) => {
     btn.addEventListener('click', () => {

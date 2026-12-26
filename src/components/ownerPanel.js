@@ -45,7 +45,7 @@ export function renderOwnerPanel(container, state, handlers) {
         </span>
       </div>
       <p class="form-hint" style="margin-top:0;">
-        Digite o endereço IP exibido no topo do programa <strong>M&amp;M</strong> no computador do Líder (ex: <code>http://192.168.0.107:3840</code>) para sincronizar perfis Netflix, auditoria e desgaste CNC ao vivo na rede Wi-Fi da fábrica.
+        Digite o endereço IP exibido no topo do programa <strong>M&amp;M</strong> no computador do Líder (ex: <code>http://192.168.0.107:3840</code>) para sincronizar Perfis de Sistema, auditoria, Tempo Ativo e desgaste CNC ao vivo na rede Wi-Fi da fábrica.
       </p>
       <div class="swap-row" style="margin-bottom:8px;">
         <input
@@ -57,6 +57,9 @@ export function renderOwnerPanel(container, state, handlers) {
         />
         <button type="button" class="btn btn--leader btn--nowrap" data-action="connect-mm">
           Conectar
+        </button>
+        <button type="button" class="btn btn--secondary btn--nowrap" data-action="discover-mm">
+          Detectar
         </button>
         ${
           mm.configured
@@ -279,6 +282,10 @@ export function renderOwnerPanel(container, state, handlers) {
   container.querySelector('[data-action="connect-mm"]')?.addEventListener('click', () => {
     const val = container.querySelector('#mm-server-url-input')?.value || '';
     handlers.onConnectMmServer(val);
+  });
+
+  container.querySelector('[data-action="discover-mm"]')?.addEventListener('click', () => {
+    handlers.onAutoDiscoverMm();
   });
 
   container.querySelector('[data-action="disconnect-mm"]')?.addEventListener('click', () => {

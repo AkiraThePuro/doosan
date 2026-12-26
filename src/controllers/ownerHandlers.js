@@ -89,8 +89,10 @@ export function createOwnerHandlers({
     },
 
     onConnectMmServer: async (rawUrl) => {
-      if (!leadershipService.hasPermission('manageBackup')) {
-        showToast('Requer perfil Liderança ou TI para configurar a conexão com o M&M.', 'error');
+      // [LÓGICA]: Permite pareamento inicial em 1 clique; alterar servidor já pareado exige Liderança/TI
+      const alreadyConfigured = Boolean(mmSyncService.getServerUrl());
+      if (alreadyConfigured && !leadershipService.hasPermission('manageBackup')) {
+        showToast('Requer perfil Liderança ou TI para alterar o servidor M&M já conectado.', 'error');
         return;
       }
       const res = await mmSyncService.testConnection(rawUrl);
@@ -106,10 +108,36 @@ export function createOwnerHandlers({
         category: 'program',
         action: 'Conexão 24h com M&M (MetalMaker) ativada',
         target: res.url,
-        details: 'Sincronização de perfis Netflix, auditoria e CNC ativada.'
+        details: 'Sincronização de Perfis de Sistema, auditoria e CNC ativada.'
       });
       renderAll();
       showToast('Conectado ao MetalMaker (M&M) 24h com sucesso!', 'success');
+    },
+
+    onAutoDiscoverMm: async () => {
+      const alreadyConfigured = Boolean(mmSyncService.getServerUrl());
+      if (alreadyConfigured && !leadershipService.hasPermission('manageBackup')) {
+        showToast('Requer perfil Liderança ou TI para alterar o servidor M&M.', 'error');
+        return;
+      }
+      showToast('Procurando servidor MetalMaker (M&M) na rede...', 'info');
+      const res = await mmSyncService.autoDiscover();
+      state.mmSync = mmSyncService.getStatus();
+      state.leader = leadershipService.getSession();
+      renderAll();
+      if (res.ok) {
+        showToast(`Conectado automaticamente ao M&M (${res.url})!`, 'success');
+      } else {
+        showToast(res.error || 'M&M não encontrado automaticamente. Digite o IP exibido no M&M.', 'error', { duration: 5000 });
+      }
+    },
+
+    onForceSyncMm: async () => {
+      const ok = await mmSyncService.syncNow();
+      state.mmSync = mmSyncService.getStatus();
+      state.leader = leadershipService.getSession();
+      renderAll();
+      showToast(ok ? 'Perfis de Sistema sincronizados com o M&M!' : 'M&M sem resposta no momento.', ok ? 'success' : 'error');
     },
 
     onDisconnectMmServer: async () => {

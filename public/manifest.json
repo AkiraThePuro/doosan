@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Perto | Doosan T1–T50",
-  "short_name": "Perto Doosan",
+  "name": "Doosan",
+  "short_name": "Doosan",
   "description": "Aplicativo corporativo Perto (open source e offline) para controle de torres e presets da máquina CNC Doosan.",
   "start_url": "./",
   "scope": "./",

@@ -1,6 +1,6 @@
 {
   "appId": "com.doosan.toolmanager",
-  "appName": "Doosan T1-T50",
+  "appName": "Doosan",
   "webDir": "dist",
   "android": {
     "backgroundColor": "#0f1217",

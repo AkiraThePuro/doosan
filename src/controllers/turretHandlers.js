@@ -648,6 +648,11 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
     // [LÓGICA]: Executa sinais reais da máquina (M30) ou Recados/Advertências recebidos do M&M Desktop
     onApplyRemoteCncCommand: async (cmd) => {
       if (!cmd) return;
+      if (cmd.type === 'force_logoff') {
+        showToast(cmd.reason || 'Sessão desconectada pela Liderança no M&M.');
+        await getAllHandlers().onOperatorLogout();
+        return;
+      }
       if (cmd.type === 'leader_message' && cmd.message) {
         const saved = eventsService.addIncomingMessage(cmd.message);
         if (saved) {

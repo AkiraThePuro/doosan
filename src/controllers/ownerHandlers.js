@@ -267,6 +267,8 @@ export function createOwnerHandlers({
       const prev = state.operator;
       operatorService.clearSession();
       state.operator = null;
+      if (modalRootEl) modalRootEl.innerHTML = '';
+      document.body.style.overflow = '';
       if (prev) {
         await recordAudit({
           category: 'security',

@@ -665,7 +665,10 @@ export function createTurretHandlers({ state, modalRootEl, renderAll, persistPre
             actor: saved.senderName
           });
           renderAll();
-          openMessageAlertModal(modalRootEl, saved, getAllHandlers());
+          const gateOpen = document.getElementById('intro-splash') || document.getElementById('operator-gate');
+          if (!gateOpen) {
+            openMessageAlertModal(modalRootEl, saved, getAllHandlers());
+          }
         }
         return;
       }
